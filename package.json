@@ -1,0 +1,18 @@
+{
+  "name": "soc-lead-os",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SOC LEAD OS — Enterprise Security Operations Leadership & Command Platform",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "build": "npm --prefix server run build && npm --prefix client run build",
+    "build:server": "npm --prefix server run build",
+    "build:client": "npm --prefix client run build",
+    "start": "npm --prefix server run start",
+    "migrate": "npm --prefix server run migrate",
+    "seed": "npm --prefix server run seed",
+    "test": "npm --prefix server run test"
+  }
+}

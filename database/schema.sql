@@ -1,0 +1,8 @@
+-- ==============================================================================
+-- SOC LEAD OS — Canonical Full Database Schema
+-- Mirrors database/migrations/001_initial_schema.sql + 002_views_and_indexes.sql
+-- Ready for PostgreSQL 15+, Supabase, or embedded SQLite (node:sqlite)
+-- ==============================================================================
+-- Run migrations via: npm run migrate
+-- Seed baseline operational data via: npm run seed
+-- For PostgreSQL/Supabase, execute migrations/001_initial_schema.sql then 002_views_and_indexes.sql.

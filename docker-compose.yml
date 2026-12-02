@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: soc-lead-os-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: soc_lead_os
+      POSTGRES_USER: soc_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-SocLeadPostgres2026!}
+    ports:
+      - "5432:5432"
+    volumes:
+      - soc_pg_data:/var/lib/postgresql/data
+      - ./database/migrations/001_initial_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./database/migrations/002_views_and_indexes.sql:/docker-entrypoint-initdb.d/02_indexes.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U soc_admin -d soc_lead_os"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  soc-lead-os:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: soc-lead-os-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://soc_admin:${POSTGRES_PASSWORD:-SocLeadPostgres2026!}@postgres:5432/soc_lead_os
+      JWT_SECRET: ${JWT_SECRET:-change-this-256-bit-production-secret}
+      SESSION_TTL_HOURS: 12
+    ports:
+      - "4000:4000"
+
+volumes:
+  soc_pg_data:

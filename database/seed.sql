@@ -1,0 +1,23 @@
+-- ==============================================================================
+-- SOC LEAD OS — Seed Reference
+-- ==============================================================================
+-- Operational seed data is idempotently executed via TypeScript (`npm run seed`
+-- -> server/src/db/seed.ts) so bcrypt password hashes, relative live timestamps
+-- for realistic SLA countdowns, and cross-table foreign keys stay synchronized
+-- across both PostgreSQL/Supabase and local SQLite deployments.
+--
+-- Seeded Entities:
+--   - 7 RBAC Roles (ADMINISTRATOR, SOC_LEAD, IR_LEAD, L3_ENGINEER, L2_ANALYST, L1_ANALYST, CLIENT_VIEWER)
+--   - 5 Teams (US Command, India Pods Alpha/Bravo/Night Watch, Global IR)
+--   - 13 Users (1 SOC Lead, 4 L1, 3 L2, 2 L3, 1 IR Lead, 1 Client CISO, 1 Admin)
+--   - 4 Configurable SLA Policies (P1-P4)
+--   - 8 Enterprise AWS / Endpoint / App / Repo Assets
+--   - 12 Correlated Sumo Logic SIEM Alerts
+--   - 6 Incidents (AWS IAM Compromise, Ransomware Precursor, Suspicious PowerShell, S3 Exfiltration + 2 closed)
+--   - 8 AWS & Wiz CSPM Cloud Security Findings
+--   - 6 Rapid7 / GHAS / SAST / DAST Vulnerabilities
+--   - 6 Linked Jira Tickets
+--   - 9 Complete 10-Section Operational Runbooks + 3 Live Executions
+--   - 2 Shift Handovers (India->US incoming + US->India historical)
+--   - 14 MY SOC SHIFT Start/During/End Daily Tasks
+--   - Client Governance Profile, 5 Stakeholders, WBR/MBR/QBR Reviews, Risk Register, Actions, Audit Logs
