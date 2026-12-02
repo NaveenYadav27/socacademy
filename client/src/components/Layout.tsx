@@ -35,6 +35,15 @@ import {
   Plug,
   Shield,
   RefreshCw,
+  FileCheck2,
+  FileArchive,
+  Layers,
+  Server,
+  Activity,
+  Lock,
+  AlertTriangle,
+  ClipboardList,
+  BookOpen,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -111,6 +120,31 @@ const NAV_GROUPS = [
       { to: '/tools/integrations', label: '12 · Tool Integration Engine', icon: Plug },
     ],
   },
+  {
+    label: 'GRC COMMAND CENTER',
+    items: [
+      { to: '/grc', label: '01 · GRC Executive Dashboard', icon: ShieldCheck, accent: true },
+      { to: '/grc/governance', label: '02 · Governance Management', icon: Building2 },
+      { to: '/grc/risk', label: '03 · Risk Management', icon: AlertTriangle },
+      { to: '/grc/compliance', label: '04 · Compliance Management', icon: FileCheck2 },
+      { to: '/grc/policies', label: '05 · Policy Management', icon: BookOpen },
+      { to: '/grc/controls', label: '06 · Control Management', icon: Shield },
+      { to: '/grc/risk-register', label: '07 · Enterprise Risk Register', icon: ClipboardList },
+      { to: '/grc/assets', label: '08 · Asset & Business Context', icon: Server },
+      { to: '/grc/vendors', label: '09 · Vendor Risk Management', icon: Building2 },
+      { to: '/grc/vendor-assessments', label: '10 · Third-Party Risk Assessment', icon: ClipboardCheck },
+      { to: '/grc/audits', label: '11 · Audit Management', icon: ClipboardList },
+      { to: '/grc/evidence', label: '12 · Evidence Management', icon: FileArchive },
+      { to: '/grc/issues', label: '13 · Issues & Remediation', icon: Wrench },
+      { to: '/grc/bcm', label: '14 · Business Continuity Mgmt', icon: Activity },
+      { to: '/grc/awareness', label: '15 · Security Awareness', icon: Users },
+      { to: '/grc/privacy', label: '16 · Privacy & Data Protection', icon: Lock },
+      { to: '/grc/frameworks', label: '17 · GRC Framework Library', icon: Layers },
+      { to: '/grc/reporting', label: '18 · Reporting & Analytics', icon: BarChart3 },
+      { to: '/grc/academy', label: '19 · GRC Learning Academy', icon: GraduationCap, accent: true },
+      { to: '/grc/simulators', label: '20 · GRC Simulation Center', icon: Cpu, accent: true },
+    ],
+  },
 ];
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -168,7 +202,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                     <NavLink
                       key={item.to}
                       to={item.to}
-                      end={item.to === '/'}
+                      end={item.to === '/' || item.to === '/grc' || item.to === '/academy' || item.to === '/tools'}
                       className={({ isActive }) =>
                         `flex items-center gap-2.5 px-2.5 py-2 rounded-md text-xs font-medium transition-colors ${
                           isActive

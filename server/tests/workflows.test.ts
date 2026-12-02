@@ -568,4 +568,192 @@ describe('SOC LEAD OS — End-to-End Operational Workflow Verification', () => {
     const cts1 = hub.json.scenarios.find((s: any) => s.id === 'cts-1');
     assert.ok(cts1.completedSteps.includes(1));
   });
+
+  it('16. Enterprise GRC OS: Executive KPIs, 16-stage Graph, Risk Calc, Honest Compliance, Control Test, Audit->Issue, Vendor Assessment & PDF Pack', async () => {
+    const exec = await api('/api/grc/executive', {}, leadToken);
+    assert.equal(exec.status, 200);
+    assert.ok(exec.json.governance.activePolicies >= 10);
+    assert.ok(exec.json.risk.totalRisks >= 6);
+    assert.equal(exec.json.compliance.applicableFrameworks, 9);
+    assert.ok(exec.json.audit.activeAudits >= 3);
+    assert.ok(exec.json.thirdParty.totalVendors >= 6);
+    assert.equal(exec.json.charts.heatmapCells.length, 25);
+
+    // Interactive Relationship Graph on RSK-001
+    const graph = await api('/api/grc/graph?entityType=RISK&entityId=rsk-1', {}, leadToken);
+    assert.equal(graph.status, 200);
+    assert.ok(graph.json.chain.businessObjectives.length >= 1);
+    assert.ok(graph.json.chain.businessProcesses.length >= 1);
+    assert.ok(graph.json.chain.assets.length >= 1);
+    assert.ok(graph.json.chain.controls.length >= 1);
+    assert.ok(graph.json.chain.complianceRequirements.length >= 3);
+    assert.ok(graph.json.chain.auditFindings.length >= 1);
+
+    // Honest compliance check: ISO A.5.15 mapped to INEFFECTIVE CTL-001 MUST NOT be COMPLIANT
+    const comp = await api('/api/grc/compliance', {}, leadToken);
+    assert.equal(comp.status, 200);
+    assert.equal(comp.json.frameworks.length, 9);
+    const a515 = comp.json.requirements.find((r: any) => r.id === 'req-iso-a515');
+    assert.notEqual(a515.complianceStatus, 'COMPLIANT');
+
+    // Risk 5x5 Assessment & Recalculation
+    const newRisk = await api(
+      '/api/grc/risks',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          title: 'Automated Test Risk — Unencrypted Staging Snapshot',
+          owner: 'Devon Brooks',
+          likelihood: 4,
+          impact: 5,
+          controlEffectivenessPct: 40,
+          treatmentStrategy: 'MITIGATE',
+        }),
+      },
+      leadToken
+    );
+    assert.equal(newRisk.status, 201);
+    assert.equal(newRisk.json.calculation.inherentScore, 20);
+    assert.ok(newRisk.json.calculation.residualScore < 20);
+
+    // Control Test -> INEFFECTIVE auto-creates Remediation Issue
+    const ctlTest = await api(
+      '/api/grc/controls/ctl-04/test',
+      {
+        method: 'POST',
+        body: JSON.stringify({ sampleSize: 10, exceptionsFound: 4, result: 'INEFFECTIVE', testNotes: '4/10 SGs failed egress test' }),
+      },
+      leadToken
+    );
+    assert.equal(ctlTest.status, 201);
+    assert.ok(ctlTest.json.autoIssueCode);
+
+    // Audit Finding -> Auto-creates linked Remediation Issue + Jira Ticket
+    const audFinding = await api(
+      '/api/grc/audits/aud-1/findings',
+      {
+        method: 'POST',
+        body: JSON.stringify({ title: 'Untested Failover Runbook', severity: 'HIGH', controlId: 'ctl-11', riskId: 'rsk-6', observation: 'Missing Q4 failover test sign-off' }),
+      },
+      leadToken
+    );
+    assert.equal(audFinding.status, 201);
+    assert.ok(audFinding.json.linkedIssueId);
+    assert.ok(audFinding.json.jiraTicketKey.startsWith('GRC-'));
+
+    // Vendor Weighted Questionnaire calculates Residual Risk & opens Issue when > 10
+    const vAssess = await api(
+      '/api/grc/vendors/vnd-snowflake/assess',
+      {
+        method: 'POST',
+        body: JSON.stringify({ inherentScore: 20, soc2Reviewed: false, isoReviewed: true, pentestReviewed: false, bcpReviewed: false }),
+      },
+      leadToken
+    );
+    assert.equal(vAssess.status, 201);
+    assert.ok(vAssess.json.residual > 10);
+    assert.ok(vAssess.json.issueCode);
+
+    // Evidence upload explicitly does not auto-mark control effective
+    const evUp = await api(
+      '/api/grc/evidence',
+      { method: 'POST', body: JSON.stringify({ title: 'Test Access Export', evidenceType: 'ACCESS_REVIEW', controlId: 'ctl-01' }) },
+      leadToken
+    );
+    assert.equal(evUp.status, 201);
+
+    // Policy acknowledgement + BCM + Awareness + Privacy + PDF Board Pack
+    const ack = await api('/api/grc/policies/pol-01/acknowledge', { method: 'POST' }, leadToken);
+    assert.equal(ack.status, 200);
+    const bcm = await api('/api/grc/bcm', {}, leadToken);
+    assert.equal(bcm.status, 200);
+    assert.ok(bcm.json.biaRecords.length >= 4);
+    const awr = await api('/api/grc/awareness', {}, leadToken);
+    assert.equal(awr.status, 200);
+    assert.ok(awr.json.campaigns.length >= 4);
+    const prv = await api('/api/grc/privacy', {}, leadToken);
+    assert.equal(prv.status, 200);
+    assert.ok(prv.json.inventory.length >= 3);
+
+    const pdfRes = await fetch(`${baseUrl}/api/grc/reports/export?format=PDF`, {
+      headers: { Authorization: `Bearer ${leadToken}` },
+    });
+    assert.equal(pdfRes.status, 200);
+    const pdfBuf = Buffer.from(await pdfRes.arrayBuffer());
+    assert.ok(pdfBuf.toString('utf8', 0, 5) === '%PDF-');
+  });
+
+  it('17. GRC Learning Academy (18 modules, 72 concepts, 54 checks, Module 00) & all 8 Interactive Simulators persist', async () => {
+    const acad = await api('/api/grc/academy', {}, leadToken);
+    assert.equal(acad.status, 200);
+    assert.equal(acad.json.summary.totalModules, 18);
+    assert.equal(acad.json.summary.totalConcepts, 72);
+    assert.equal(acad.json.summary.totalChecks, 54);
+    assert.equal(acad.json.modules[0].beginnerTopics.length, 14);
+    assert.equal(acad.json.modules[0].module00Labs.length, 7);
+    assert.equal(acad.json.certificationBridge.pathways.length, 6);
+
+    // Persist Academy concept & check progress
+    const p1 = await api(
+      '/api/grc/academy/progress',
+      { method: 'POST', body: JSON.stringify({ itemType: 'CONCEPT', moduleId: 'grc-m00', itemId: 'grc-m00-c1', status: 'COMPLETED', score: 100 }) },
+      leadToken
+    );
+    assert.equal(p1.status, 200);
+
+    // Run all 8 GRC simulators with realistic inputs and verify scoring & persistence
+    const sims = await api('/api/grc/simulators', {}, leadToken);
+    assert.equal(sims.status, 200);
+    assert.equal(sims.json.simulators.length, 8);
+    for (const s of sims.json.simulators) {
+      const run = await api(`/api/grc/simulators/${s.id}/run`, { method: 'POST', body: JSON.stringify(s.defaultInputs) }, leadToken);
+      assert.equal(run.status, 200);
+      assert.equal(run.json.passed, true, `Simulator ${s.id} should pass with default reference inputs`);
+      assert.ok(run.json.score >= 67);
+    }
+
+    // Verify persistence
+    const acadAfter = await api('/api/grc/academy', {}, leadToken);
+    assert.ok(acadAfter.json.summary.completedConcepts >= 1);
+    assert.equal(acadAfter.json.summary.passedSimulators, 8);
+  });
+
+  it('18. Live SOC-to-GRC Integration Workflows (Incident, Vuln, Vendor) + RBAC Enforcement + Audit Trail', async () => {
+    // 1. SOC Incident -> GRC
+    const w1 = await api('/api/grc/integrations/soc-incident', { method: 'POST', body: JSON.stringify({ incidentId: 'inc-101' }) }, leadToken);
+    assert.equal(w1.status, 200);
+    assert.equal(w1.json.workflow, 'SOC_INCIDENT_TO_GRC');
+    assert.ok(w1.json.createdEvidence.code.startsWith('EVD-SOC-'));
+    assert.ok(w1.json.createdIssue.code.startsWith('ISS-SOC-'));
+
+    // 2. SOC Vulnerability -> GRC
+    const w2 = await api('/api/grc/integrations/soc-vulnerability', { method: 'POST', body: JSON.stringify({ vulnerabilityId: 'vln-1' }) }, leadToken);
+    assert.equal(w2.status, 200);
+    assert.equal(w2.json.workflow, 'SOC_VULNERABILITY_TO_GRC');
+    assert.ok(w2.json.createdIssue.code.startsWith('ISS-VLN-'));
+
+    // 3. SOC Netskope SaaS -> Vendor GRC
+    const w3 = await api('/api/grc/integrations/soc-vendor', { method: 'POST', body: JSON.stringify({ netskopeEventId: 'ns-1' }) }, leadToken);
+    assert.equal(w3.status, 200);
+    assert.equal(w3.json.workflow, 'SOC_VENDOR_INCIDENT_TO_GRC');
+    assert.equal(w3.json.vendor.approvalStatus, 'RESTRICTED');
+
+    // 4. RBAC Enforcement: CLIENT_VIEWER cannot mutate GRC risks (403)
+    const clientLogin = await api('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email: 'ciso@meridianfintech.com', password: 'SocLead@2026!' }),
+    });
+    assert.equal(clientLogin.status, 200);
+    const denied = await api(
+      '/api/grc/risks',
+      { method: 'POST', body: JSON.stringify({ title: 'Unauthorized Risk Create', owner: 'Client' }) },
+      clientLogin.json.token
+    );
+    assert.equal(denied.status, 403);
+
+    // 5. Verify immutable audit trail captured GRC integration actions
+    const auditRes = await api('/api/audit/logs?limit=20', {}, leadToken);
+    assert.equal(auditRes.status, 200);
+    assert.ok(auditRes.json.logs.some((l: any) => l.action === 'SOC_INCIDENT_TO_GRC_SYNC'));
+  });
 });

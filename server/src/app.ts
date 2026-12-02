@@ -23,6 +23,7 @@ import { simulationRouter } from './routes/simulation.js';
 import { integrationsRouter } from './routes/integrations.js';
 import { academyRouter } from './routes/academy.js';
 import { toolsRouter } from './routes/tools.js';
+import { grcRouter } from './routes/grc.js';
 
 function nativeJsonBodyParser(maxBytes = 2 * 1024 * 1024): express.RequestHandler {
   return (req, res, next) => {
@@ -117,6 +118,7 @@ export function createApp() {
   app.use('/api/integrations', integrationsRouter);
   app.use('/api/academy', academyRouter);
   app.use('/api/tools', toolsRouter);
+  app.use('/api/grc', grcRouter);
 
   // Serve built React frontend in Node production mode (Cloudflare Workers uses [assets] binding)
   if (!isCloudflareWorkerRuntime() && fs.existsSync(config.clientDistDir)) {

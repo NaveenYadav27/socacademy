@@ -40,6 +40,17 @@ import { LinuxLabPage } from './pages/tools/LinuxLabPage';
 import { NetworkingLabPage } from './pages/tools/NetworkingLabPage';
 import { ToolIntegrationCenterPage } from './pages/tools/ToolIntegrationCenterPage';
 
+// ENTERPRISE GRC COMMAND CENTER & GRC LEARNING ACADEMY (20 Subsections)
+import { GrcExecutiveDashboardPage } from './pages/grc/GrcExecutiveDashboardPage';
+import { GrcGovernancePage } from './pages/grc/GrcGovernancePage';
+import { GrcRiskWorkspacePage } from './pages/grc/GrcRiskWorkspacePage';
+import { GrcCompliancePolicyControlPage } from './pages/grc/GrcCompliancePolicyControlPage';
+import { GrcAssetsVendorPage } from './pages/grc/GrcAssetsVendorPage';
+import { GrcAuditEvidenceIssuesPage } from './pages/grc/GrcAuditEvidenceIssuesPage';
+import { GrcBcmPrivacyAwarenessReportingPage } from './pages/grc/GrcBcmPrivacyAwarenessReportingPage';
+import { GrcAcademyPage } from './pages/grc/GrcAcademyPage';
+import { GrcSimulatorsPage } from './pages/grc/GrcSimulatorsPage';
+
 const AppRoutes: React.FC = () => {
   const { user, loading } = useAuth();
 
@@ -195,6 +206,28 @@ const AppRoutes: React.FC = () => {
         <Route path="/tools/networking" element={<NetworkingLabPage />} />
         <Route path="/tools/sast-dast" element={<AppSecLabPage mode="sast-dast" />} />
         <Route path="/tools/integrations" element={<ToolIntegrationCenterPage />} />
+
+        {/* GRC COMMAND CENTER — All 20 Operational & Learning Subsections */}
+        <Route path="/grc" element={<GrcExecutiveDashboardPage />} />
+        <Route path="/grc/governance" element={<GrcGovernancePage />} />
+        <Route path="/grc/risk" element={<GrcRiskWorkspacePage mode="engine" />} />
+        <Route path="/grc/compliance" element={<GrcCompliancePolicyControlPage mode="compliance" />} />
+        <Route path="/grc/policies" element={<GrcCompliancePolicyControlPage mode="policies" />} />
+        <Route path="/grc/controls" element={<GrcCompliancePolicyControlPage mode="controls" />} />
+        <Route path="/grc/risk-register" element={<GrcRiskWorkspacePage mode="register" />} />
+        <Route path="/grc/assets" element={<GrcAssetsVendorPage mode="assets" />} />
+        <Route path="/grc/vendors" element={<GrcAssetsVendorPage mode="vendors" />} />
+        <Route path="/grc/vendor-assessments" element={<GrcAssetsVendorPage mode="assessments" />} />
+        <Route path="/grc/audits" element={<GrcAuditEvidenceIssuesPage mode="audits" />} />
+        <Route path="/grc/evidence" element={<GrcAuditEvidenceIssuesPage mode="evidence" />} />
+        <Route path="/grc/issues" element={<GrcAuditEvidenceIssuesPage mode="issues" />} />
+        <Route path="/grc/bcm" element={<GrcBcmPrivacyAwarenessReportingPage mode="bcm" />} />
+        <Route path="/grc/awareness" element={<GrcBcmPrivacyAwarenessReportingPage mode="awareness" />} />
+        <Route path="/grc/privacy" element={<GrcBcmPrivacyAwarenessReportingPage mode="privacy" />} />
+        <Route path="/grc/frameworks" element={<GrcCompliancePolicyControlPage mode="frameworks" />} />
+        <Route path="/grc/reporting" element={<GrcBcmPrivacyAwarenessReportingPage mode="reporting" />} />
+        <Route path="/grc/academy" element={<GrcAcademyPage />} />
+        <Route path="/grc/simulators" element={<GrcSimulatorsPage />} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

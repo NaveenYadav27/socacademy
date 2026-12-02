@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { DatabaseAdapter, getDb } from './adapter.js';
 import { isCloudflareWorkerRuntime } from '../config.js';
 import { ensureToolingSeedData } from '../tools/toolingSeed.js';
+import { ensureGrcSeedData } from '../grc/grcSeed.js';
 
 function minutesAgo(mins: number): string {
   return new Date(Date.now() - mins * 60_000).toISOString();
@@ -37,7 +38,8 @@ export const ROLE_DEFINITIONS = [
       'vulns:manage', 'vulns:verify', 'vulns:risk_accept',
       'team:manage', 'team:coach', 'handovers:manage', 'sla:configure',
       'client:manage', 'reports:export', 'runbooks:execute', 'runbooks:approve',
-      'audit:read', 'simulation:control', 'shift:manage'
+      'audit:read', 'simulation:control', 'shift:manage',
+      'grc:read', 'grc:manage', 'grc:approve', 'grc:audit'
     ],
   },
   {
@@ -48,7 +50,8 @@ export const ROLE_DEFINITIONS = [
       'ops:read', 'alerts:triage', 'alerts:assign', 'alerts:severity', 'alerts:escalate', 'alerts:close',
       'incidents:manage', 'incidents:escalate', 'incidents:approve_response', 'incidents:close',
       'cloud:review', 'cloud:assign', 'vulns:manage', 'handovers:manage',
-      'client:read', 'reports:export', 'runbooks:execute', 'runbooks:approve', 'audit:read', 'shift:manage'
+      'client:read', 'reports:export', 'runbooks:execute', 'runbooks:approve', 'audit:read', 'shift:manage',
+      'grc:read', 'grc:manage', 'grc:audit'
     ],
   },
   {
@@ -58,7 +61,8 @@ export const ROLE_DEFINITIONS = [
     permissions: [
       'ops:read', 'alerts:triage', 'alerts:assign', 'alerts:severity', 'alerts:escalate', 'alerts:close',
       'incidents:manage', 'incidents:escalate', 'cloud:review', 'cloud:assign',
-      'vulns:manage', 'vulns:verify', 'handovers:manage', 'runbooks:execute', 'client:read'
+      'vulns:manage', 'vulns:verify', 'handovers:manage', 'runbooks:execute', 'client:read',
+      'grc:read', 'grc:manage'
     ],
   },
   {
@@ -68,7 +72,8 @@ export const ROLE_DEFINITIONS = [
     permissions: [
       'ops:read', 'alerts:triage', 'alerts:assign', 'alerts:escalate', 'alerts:close',
       'incidents:manage', 'incidents:escalate', 'cloud:review', 'vulns:manage',
-      'handovers:manage', 'runbooks:execute', 'client:read'
+      'handovers:manage', 'runbooks:execute', 'client:read',
+      'grc:read', 'grc:manage'
     ],
   },
   {
@@ -76,19 +81,51 @@ export const ROLE_DEFINITIONS = [
     name: 'L1 SOC Analyst',
     description: '24x7 alert monitoring, initial triage, enrichment, and escalation to L2.',
     permissions: [
-      'ops:read', 'alerts:triage', 'alerts:escalate', 'runbooks:execute', 'handovers:read'
+      'ops:read', 'alerts:triage', 'alerts:escalate', 'runbooks:execute', 'handovers:read', 'grc:read'
     ],
   },
   {
     code: 'CLIENT_VIEWER',
     name: 'Client Viewer',
     description: 'Read-only access to executive dashboards, client governance reviews, SLA reports, and risk register.',
-    permissions: ['ops:read', 'client:read', 'reports:export'],
+    permissions: ['ops:read', 'client:read', 'reports:export', 'grc:read'],
   },
 ];
 
 export async function clearAllOperationalData(db: DatabaseAdapter, preserveLearnerProgress = false): Promise<void> {
   const operationalTables = [
+    'grc_kris',
+    'grc_data_breaches',
+    'grc_privacy_inventory',
+    'grc_awareness_campaigns',
+    'grc_bc_tests',
+    'grc_bia_records',
+    'grc_exceptions',
+    'grc_issues',
+    'grc_audit_findings',
+    'grc_audits',
+    'grc_vendor_assessments',
+    'grc_vendors',
+    'grc_control_tests',
+    'grc_evidence',
+    'grc_control_mappings',
+    'grc_controls',
+    'grc_framework_requirements',
+    'grc_frameworks',
+    'grc_policy_acknowledgements',
+    'grc_policies',
+    'grc_risk_assessments',
+    'grc_risk_details',
+    'grc_threats',
+    'grc_asset_context',
+    'grc_governance_meetings',
+    'grc_management_decisions',
+    'grc_raci_matrix',
+    'grc_committees',
+    'grc_business_processes',
+    'grc_business_objectives',
+    'grc_org_nodes',
+    'grc_organizations',
     'jira_ticket_comments',
     'ghas_appsec_findings',
     'netskope_events',
@@ -151,6 +188,7 @@ export async function seedDatabase(db: DatabaseAdapter = getDb(), forceReset = f
     const existingUsers = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) as cnt FROM users');
     if (existingUsers && Number(existingUsers.cnt) > 0) {
       await ensureToolingSeedData(db);
+      await ensureGrcSeedData(db);
       return;
     }
   }
@@ -1153,8 +1191,9 @@ export async function seedDatabase(db: DatabaseAdapter = getDb(), forceReset = f
     [now]
   );
 
-  // 18. Tooling Lab Datasets
+  // 18. Tooling Lab Datasets & Enterprise GRC Command Center Seed
   await ensureToolingSeedData(db);
+  await ensureGrcSeedData(db);
 }
 
 if (process.argv[1] && process.argv[1].endsWith('seed.ts')) {
