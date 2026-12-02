@@ -101,7 +101,10 @@ for (const table of orderedTables) {
   const colList = cols.map((c) => `"${c}"`).join(', ');
   for (const row of rows) {
     const vals = cols.map((c) => sqlLiteral(row[c])).join(', ');
-    const stmt = `INSERT OR IGNORE INTO "${table}" (${colList}) VALUES (${vals});`;
+    const stmt =
+      table === 'roles'
+        ? `INSERT INTO "roles" (${colList}) VALUES (${vals}) ON CONFLICT("code") DO UPDATE SET "name" = excluded."name", "description" = excluded."description", "permissions_json" = excluded."permissions_json";`
+        : `INSERT OR IGNORE INTO "${table}" (${colList}) VALUES (${vals});`;
     seedLines.push(stmt);
     insertStatements.push({ table, stmt });
     totalRows++;

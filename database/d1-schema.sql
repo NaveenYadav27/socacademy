@@ -1,5 +1,5 @@
 -- SOC LEAD OS + Academy + Tooling Labs — Cloudflare D1 Schema
--- Generated: 2026-12-02T03:28:48.949Z
+-- Generated: 2026-12-02T03:32:23.414Z
 
 -- === Migration: 001_initial_schema.sql ===
 -- ==============================================================================
