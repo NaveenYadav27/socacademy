@@ -9,6 +9,11 @@ import { seedDatabase } from '../src/db/seed.js';
 import { createApp } from '../src/app.js';
 import { setRuntimeOidcConfig } from '../src/config.js';
 import { base64UrlEncode, setOidcFetcherForTesting } from '../src/services/oidcService.js';
+import {
+  computeSubsectionRequiredCourses,
+  requiredCoursesForSubsection,
+} from '../src/middleware/entitlements.js';
+import { resolveRequiredCoursesForToolRequest } from '../src/routes/tools.js';
 
 interface MockEntitlementState {
   roles: string[];
@@ -572,5 +577,261 @@ describe('SOC Academy — CyberBodha OIDC PKCE & Course Entitlement Enforcement'
       (await fetch(`${baseUrl}/api/academy/overview`, { headers: { Authorization: `Bearer ${idTokenAsBearer}` } })).status,
       401
     );
+  });
+
+  it('6. Enforces intersection-based subsection authorization, resource-level concept/lab/progress checks, and fails closed on unknown academy resources', async () => {
+    // Pure unit verification: mixed-tier subsection uses INTERSECTION (never union)
+    // mod-02 allows [siem, l2, analyst, lead], mod-06 allows [l2, analyst, lead]
+    // Intersection MUST exclude siem-engineering-operations!
+    const mixedReq = computeSubsectionRequiredCourses(['mod-02', 'mod-06']);
+    assert.deepEqual(mixedReq, ['soc-l2-analyst', 'soc-analyst-professional', 'soc-lead-program']);
+    assert.equal(mixedReq.includes('siem-engineering-operations'), false);
+
+    // Mixed L1 + L3 subsection yields only courses authorized for BOTH (analyst + lead)
+    const l1L3Req = computeSubsectionRequiredCourses(['mod-00', 'mod-03']);
+    assert.deepEqual(l1L3Req, ['soc-analyst-professional', 'soc-lead-program']);
+
+    // Unknown subsection fails closed (empty array)
+    assert.deepEqual(requiredCoursesForSubsection('nonexistent-subsection'), []);
+
+    // Provision all 6 distinct student account profiles
+    const profiles: Array<[string, string[]]> = [
+      ['l1', ['soc-l1-analyst']],
+      ['l2', ['soc-l2-analyst']],
+      ['l3', ['soc-l3-engineer']],
+      ['siem', ['siem-engineering-operations']],
+      ['lead', ['soc-lead-program']],
+      ['grc', ['soc-grc-governance']],
+    ];
+    const cookies: Record<string, string> = {};
+    for (const [key, courses] of profiles) {
+      const sub = `oidc-subsec-${key}`;
+      mockEntitlements.set(sub, { roles: ['student'], activeCourses: courses });
+      cookies[key] = await completeOidcBrowserLogin({
+        sub,
+        email: `subsec.${key}@cyberbodha.com`,
+        name: `Subsection ${key.toUpperCase()}`,
+      });
+    }
+
+    // Subsection matrix across all 11 real subsections + 1 unknown fail-closed subsection
+    const subsectionExpectations: Record<string, Record<string, number>> = {
+      foundations: { l1: 200, l2: 403, l3: 403, siem: 403, lead: 200, grc: 403 },
+      siem: { l1: 403, l2: 200, l3: 403, siem: 200, lead: 200, grc: 403 },
+      'tools-mastery': { l1: 403, l2: 200, l3: 403, siem: 403, lead: 200, grc: 403 },
+      'incident-response': { l1: 403, l2: 403, l3: 200, siem: 403, lead: 200, grc: 403 },
+      'cloud-security': { l1: 403, l2: 403, l3: 200, siem: 403, lead: 200, grc: 403 },
+      'vulnerability-mgmt': { l1: 403, l2: 403, l3: 200, siem: 403, lead: 200, grc: 403 },
+      'team-leadership': { l1: 403, l2: 403, l3: 403, siem: 403, lead: 200, grc: 403 },
+      'sla-delivery': { l1: 403, l2: 403, l3: 403, siem: 403, lead: 200, grc: 403 },
+      'client-governance': { l1: 403, l2: 403, l3: 403, siem: 403, lead: 200, grc: 403 },
+      'shift-management': { l1: 403, l2: 403, l3: 403, siem: 403, lead: 200, grc: 403 },
+      labs: { l1: 403, l2: 403, l3: 403, siem: 403, lead: 200, grc: 403 },
+      'unknown-subsection-slug': { l1: 403, l2: 403, l3: 403, siem: 403, lead: 403, grc: 403 },
+    };
+
+    for (const [slug, expectedByRole] of Object.entries(subsectionExpectations)) {
+      for (const [role, expectedStatus] of Object.entries(expectedByRole)) {
+        const res = await fetch(`${baseUrl}/api/academy/subsection/${slug}`, {
+          headers: { cookie: cookies[role]! },
+        });
+        assert.equal(res.status, expectedStatus, `subsection/${slug} for ${role}`);
+      }
+    }
+
+    // Resource-level checks on concepts, concept progress POST, and lab validation POST
+    // SIEM-only can read & submit progress on c-02-1 (mod-02) and lab-02, DENIED on c-06-1 (mod-06) and lab-06
+    assert.equal((await fetch(`${baseUrl}/api/academy/concepts/c-02-1`, { headers: { cookie: cookies.siem! } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/academy/concepts/c-06-1`, { headers: { cookie: cookies.siem! } })).status, 403);
+    assert.equal(
+      (await fetch(`${baseUrl}/api/academy/concepts/c-06-1/progress`, {
+        method: 'POST',
+        headers: { cookie: cookies.siem!, 'content-type': 'application/json' },
+        body: JSON.stringify({ answers: {}, exerciseCompleted: true }),
+      })).status,
+      403
+    );
+    assert.equal(
+      (await fetch(`${baseUrl}/api/academy/labs/lab-06/validate`, {
+        method: 'POST',
+        headers: { cookie: cookies.siem!, 'content-type': 'application/json' },
+        body: JSON.stringify({ selectedOptionId: 'a' }),
+      })).status,
+      403
+    );
+
+    // Unknown module, concept, and lab IDs FAIL CLOSED (403) even for SOC Lead
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-999`, { headers: { cookie: cookies.lead! } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/academy/concepts/c-999-1`, { headers: { cookie: cookies.lead! } })).status, 403);
+    assert.equal(
+      (await fetch(`${baseUrl}/api/academy/labs/lab-999/validate`, {
+        method: 'POST',
+        headers: { cookie: cookies.lead!, 'content-type': 'application/json' },
+        body: JSON.stringify({}),
+      })).status,
+      403
+    );
+  });
+
+  it('7. Fails closed on unmatched tooling paths and enforces exact tools.ts authorization across L1, L2, L3, SIEM, SOC Lead, and GRC-only', async () => {
+    // Pure unit verification of fail-closed resolver
+    assert.deepEqual(resolveRequiredCoursesForToolRequest({ path: '/unmatched-route' } as any), []);
+    assert.deepEqual(resolveRequiredCoursesForToolRequest({ path: '/sumo-evil/bypass' } as any), []);
+    assert.deepEqual(resolveRequiredCoursesForToolRequest({ path: '/catalog/unknown-tool' } as any), []);
+    assert.deepEqual(resolveRequiredCoursesForToolRequest({ path: '/unknown-tool/assessment' } as any), []);
+
+    const profiles: Array<[string, string[]]> = [
+      ['l1', ['soc-l1-analyst']],
+      ['l2', ['soc-l2-analyst']],
+      ['l3', ['soc-l3-engineer']],
+      ['siem', ['siem-engineering-operations']],
+      ['lead', ['soc-lead-program']],
+      ['grc', ['soc-grc-governance']],
+    ];
+    const cookies: Record<string, string> = {};
+    for (const [key, courses] of profiles) {
+      const sub = `oidc-tools-${key}`;
+      mockEntitlements.set(sub, { roles: ['student'], activeCourses: courses });
+      cookies[key] = await completeOidcBrowserLogin({
+        sub,
+        email: `tools.${key}@cyberbodha.com`,
+        name: `Tools ${key.toUpperCase()}`,
+      });
+    }
+
+    interface ToolRouteCheck {
+      method: 'GET' | 'POST';
+      path: string;
+      body?: Record<string, unknown>;
+      expected: Record<string, number>;
+    }
+
+    const checks: ToolRouteCheck[] = [
+      {
+        method: 'GET',
+        path: '/api/tools/hub',
+        expected: { l1: 200, l2: 200, l3: 200, siem: 200, lead: 200, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/sumo/workspace',
+        expected: { l1: 200, l2: 200, l3: 403, siem: 200, lead: 200, grc: 403 },
+      },
+      {
+        method: 'POST',
+        path: '/api/tools/sumo/query',
+        body: { query: '_sourceCategory=*' },
+        expected: { l1: 200, l2: 200, l3: 403, siem: 200, lead: 200, grc: 403 },
+      },
+      {
+        method: 'POST',
+        path: '/api/tools/linux/exec',
+        body: { command: 'whoami' },
+        expected: { l1: 200, l2: 200, l3: 403, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/networking/workspace',
+        expected: { l1: 200, l2: 200, l3: 403, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/jira/workspace',
+        expected: { l1: 200, l2: 200, l3: 403, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/netskope/workspace',
+        expected: { l1: 403, l2: 200, l3: 403, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/python/workspace',
+        expected: { l1: 403, l2: 200, l3: 403, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/wiz/workspace',
+        expected: { l1: 403, l2: 403, l3: 200, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/aws/workspace',
+        expected: { l1: 403, l2: 403, l3: 200, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/rapid7/workspace',
+        expected: { l1: 403, l2: 403, l3: 200, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/appsec/workspace?mode=ghas',
+        expected: { l1: 403, l2: 403, l3: 200, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/cross-scenarios',
+        expected: { l1: 403, l2: 200, l3: 200, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/integration-center',
+        expected: { l1: 403, l2: 200, l3: 200, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/catalog/wiz',
+        expected: { l1: 403, l2: 403, l3: 200, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'POST',
+        path: '/api/tools/wiz/labs/wiz-lab-1/complete',
+        body: { evidenceNotes: 'test' },
+        expected: { l1: 403, l2: 403, l3: 200, siem: 403, lead: 200, grc: 403 },
+      },
+      {
+        method: 'POST',
+        path: '/api/tools/netskope/assessment',
+        body: { answers: {} },
+        expected: { l1: 403, l2: 200, l3: 403, siem: 403, lead: 200, grc: 403 },
+      },
+      // Unmatched & unknown tooling paths MUST fail closed (403) for ALL 6 student types (even SOC Lead!)
+      {
+        method: 'GET',
+        path: '/api/tools/unmapped-secret-path',
+        expected: { l1: 403, l2: 403, l3: 403, siem: 403, lead: 403, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/sumo-evil-prefix',
+        expected: { l1: 403, l2: 403, l3: 403, siem: 403, lead: 403, grc: 403 },
+      },
+      {
+        method: 'GET',
+        path: '/api/tools/catalog/unknown-tool',
+        expected: { l1: 403, l2: 403, l3: 403, siem: 403, lead: 403, grc: 403 },
+      },
+      {
+        method: 'POST',
+        path: '/api/tools/unknown-tool/assessment',
+        body: { answers: {} },
+        expected: { l1: 403, l2: 403, l3: 403, siem: 403, lead: 403, grc: 403 },
+      },
+    ];
+
+    for (const check of checks) {
+      for (const [role, expectedStatus] of Object.entries(check.expected)) {
+        const res = await fetch(`${baseUrl}${check.path}`, {
+          method: check.method,
+          headers: {
+            cookie: cookies[role]!,
+            ...(check.body ? { 'content-type': 'application/json' } : {}),
+          },
+          ...(check.body ? { body: JSON.stringify(check.body) } : {}),
+        });
+        assert.equal(res.status, expectedStatus, `${check.method} ${check.path} for ${role}`);
+      }
+    }
   });
 });

@@ -33,25 +33,34 @@ import { completeCrossToolStep, getCrossToolScenariosState } from '../tools/cros
 export const toolsRouter = Router();
 toolsRouter.use(authenticate);
 
-function resolveRequiredCoursesForToolRequest(req: import('express').Request): string[] {
+export function resolveRequiredCoursesForToolRequest(req: import('express').Request): string[] {
   const path = req.path || '';
-  if (path.startsWith('/sumo')) return requiredCoursesForTool('sumo-logic');
-  if (path.startsWith('/wiz')) return requiredCoursesForTool('wiz');
-  if (path.startsWith('/aws')) return requiredCoursesForTool('aws-security');
-  if (path.startsWith('/netskope')) return requiredCoursesForTool('netskope');
-  if (path.startsWith('/rapid7')) return requiredCoursesForTool('rapid7');
-  if (path.startsWith('/appsec')) return requiredCoursesForTool('sast-dast');
-  if (path.startsWith('/jira')) return requiredCoursesForTool('jira');
-  if (path.startsWith('/python')) return requiredCoursesForTool('python');
-  if (path.startsWith('/linux')) return requiredCoursesForTool('linux');
-  if (path.startsWith('/networking')) return requiredCoursesForTool('networking');
-  if (path.startsWith('/cross-scenarios')) return requiredCoursesForTool('cross-scenarios');
-  if (path.startsWith('/integration-center')) return requiredCoursesForTool('integration-center');
-  const catalogMatch = path.match(/^\/catalog\/([^/]+)/);
+  // Only the filtered Tooling Hub overview allows any active SOC track (response filtered per tool)
+  if (/^\/hub\/?$/.test(path)) return ALL_SOC_TRACK_COURSES;
+  if (/^\/sumo(\/|$)/.test(path)) return requiredCoursesForTool('sumo-logic');
+  if (/^\/wiz(\/|$)/.test(path)) return requiredCoursesForTool('wiz');
+  if (/^\/aws(\/|$)/.test(path)) return requiredCoursesForTool('aws-security');
+  if (/^\/netskope(\/|$)/.test(path)) return requiredCoursesForTool('netskope');
+  if (/^\/rapid7(\/|$)/.test(path)) return requiredCoursesForTool('rapid7');
+  if (/^\/appsec(\/|$)/.test(path)) return requiredCoursesForTool('sast-dast');
+  if (/^\/jira(\/|$)/.test(path)) return requiredCoursesForTool('jira');
+  if (/^\/python(\/|$)/.test(path)) return requiredCoursesForTool('python');
+  if (/^\/linux(\/|$)/.test(path)) return requiredCoursesForTool('linux');
+  if (/^\/networking(\/|$)/.test(path)) return requiredCoursesForTool('networking');
+  if (/^\/cross-scenarios(\/|$)/.test(path)) return requiredCoursesForTool('cross-scenarios');
+  if (/^\/integration-center(\/|$)/.test(path)) return requiredCoursesForTool('integration-center');
+
+  const catalogMatch = path.match(/^\/catalog\/([^/]+)\/?$/);
   if (catalogMatch?.[1]) return requiredCoursesForTool(catalogMatch[1]);
-  const labOrAssessMatch = path.match(/^\/([^/]+)\/(labs|assessment)/);
-  if (labOrAssessMatch?.[1]) return requiredCoursesForTool(labOrAssessMatch[1]);
-  return ALL_SOC_TRACK_COURSES;
+
+  const labCompleteMatch = path.match(/^\/([^/]+)\/labs\/[^/]+\/complete\/?$/);
+  if (labCompleteMatch?.[1]) return requiredCoursesForTool(labCompleteMatch[1]);
+
+  const assessMatch = path.match(/^\/([^/]+)\/assessment\/?$/);
+  if (assessMatch?.[1]) return requiredCoursesForTool(assessMatch[1]);
+
+  // FAIL CLOSED: unmatched or unknown tooling paths NEVER fall back to broad SOC tracks
+  return [];
 }
 
 toolsRouter.use(requireCourseEntitlement(resolveRequiredCoursesForToolRequest, 'SOC_TOOLING_LAB'));

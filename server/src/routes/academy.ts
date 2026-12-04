@@ -44,6 +44,33 @@ function getAuthorizedScope(req: import('express').Request): { activeCourses: st
   };
 }
 
+function filterProgressMapsForModules(
+  modules: typeof ALL_ACADEMY_MODULES,
+  analytics: Awaited<ReturnType<typeof getLearningAnalytics>>
+) {
+  const allowedConceptIds = new Set(modules.flatMap((m) => m.concepts.map((c) => c.id)));
+  const allowedModuleIds = new Set(modules.map((m) => m.id));
+  const allowedLabIds = new Set(
+    PRACTICAL_LABS.filter((l) => allowedModuleIds.has(l.moduleId)).map((l) => l.id)
+  );
+
+  const conceptProgressMap: typeof analytics.conceptProgressMap = {};
+  for (const [cid, val] of Object.entries(analytics.conceptProgressMap)) {
+    if (allowedConceptIds.has(cid)) {
+      conceptProgressMap[cid] = val;
+    }
+  }
+
+  const labSubmissionsMap: typeof analytics.labSubmissionsMap = {};
+  for (const [lid, val] of Object.entries(analytics.labSubmissionsMap)) {
+    if (allowedLabIds.has(lid)) {
+      labSubmissionsMap[lid] = val;
+    }
+  }
+
+  return { conceptProgressMap, labSubmissionsMap };
+}
+
 // 1. Learning Dashboard & Analytics Overview (filtered to student's authorized courses)
 academyRouter.get(
   '/overview',
@@ -54,8 +81,16 @@ academyRouter.get(
     const visibleModules = ALL_ACADEMY_MODULES.filter((m) =>
       isModuleAuthorizedForCourses(m.id, activeCourses, isStaff)
     );
+    const canCapstone = isStaff || activeCourses.includes(SOC_COURSES.SOC_LEAD);
+    const { conceptProgressMap, labSubmissionsMap } = filterProgressMapsForModules(
+      visibleModules,
+      analytics
+    );
     res.json({
       ...analytics,
+      conceptProgressMap,
+      labSubmissionsMap,
+      latestCapstone: canCapstone ? analytics.latestCapstone : null,
       authorizedCourses: activeCourses,
       modules: visibleModules.map((m) => ({
         id: m.id,
@@ -75,30 +110,40 @@ academyRouter.get(
   }
 );
 
-// 2. Modules by Sidebar Subsection (enforces per-subsection tier entitlement)
+// 2. Modules by Sidebar Subsection (enforces intersection-based subsection entitlement + per-module filtering)
 academyRouter.get(
   '/subsection/:slug',
   requireCourseEntitlement((req) => requiredCoursesForSubsection(String(req.params.slug)), 'SOC_ACADEMY_SUBSECTION'),
   async (req, res) => {
     const slug = String(req.params.slug);
     const { activeCourses, isStaff } = getAuthorizedScope(req);
-    const modules = getModulesBySubsection(slug).filter((m) =>
+    const allSubsectionModules = getModulesBySubsection(slug);
+    const modules = allSubsectionModules.filter((m) =>
       isModuleAuthorizedForCourses(m.id, activeCourses, isStaff)
     );
+    if (!isStaff && (allSubsectionModules.length === 0 || modules.length !== allSubsectionModules.length)) {
+      res.status(403).json({
+        error: 'Course access denied (subsection_scope_mismatch)',
+        code: 'ENTITLEMENT_DENIED',
+        reason: 'subsection_scope_mismatch',
+      });
+      return;
+    }
     const analytics = await getLearningAnalytics(req.user!.id);
     const labs = PRACTICAL_LABS.filter((l) => modules.some((m) => m.id === l.moduleId));
+    const { conceptProgressMap, labSubmissionsMap } = filterProgressMapsForModules(modules, analytics);
 
     res.json({
       subsection: slug,
       modules,
       labs,
-      conceptProgressMap: analytics.conceptProgressMap,
-      labSubmissionsMap: analytics.labSubmissionsMap,
+      conceptProgressMap,
+      labSubmissionsMap,
     });
   }
 );
 
-// 3. Single Module or Concept Detail (enforces exact module-level entitlement)
+// 3. Single Module or Concept Detail (enforces exact module-level entitlement + scoped progress)
 academyRouter.get(
   '/modules/:moduleId',
   requireCourseEntitlement((req) => requiredCoursesForModuleId(String(req.params.moduleId)), 'SOC_ACADEMY_MODULE'),
@@ -109,11 +154,12 @@ academyRouter.get(
       return;
     }
     const analytics = await getLearningAnalytics(req.user!.id);
+    const { conceptProgressMap, labSubmissionsMap } = filterProgressMapsForModules([mod], analytics);
     res.json({
       module: mod,
       labs: PRACTICAL_LABS.filter((l) => l.moduleId === mod.id),
-      conceptProgressMap: analytics.conceptProgressMap,
-      labSubmissionsMap: analytics.labSubmissionsMap,
+      conceptProgressMap,
+      labSubmissionsMap,
     });
   }
 );
@@ -171,13 +217,17 @@ academyRouter.get(
   async (req, res) => {
     const analytics = await getLearningAnalytics(req.user!.id);
     const { activeCourses, isStaff } = getAuthorizedScope(req);
+    const visibleModules = ALL_ACADEMY_MODULES.filter((m) =>
+      isModuleAuthorizedForCourses(m.id, activeCourses, isStaff)
+    );
     const authorizedLabs = PRACTICAL_LABS.filter((lab) =>
       isModuleAuthorizedForCourses(lab.moduleId, activeCourses, isStaff)
     );
+    const { labSubmissionsMap } = filterProgressMapsForModules(visibleModules, analytics);
     const canCapstone = isStaff || activeCourses.includes(SOC_COURSES.SOC_LEAD);
     res.json({
       labs: authorizedLabs,
-      submissions: analytics.labSubmissionsMap,
+      submissions: labSubmissionsMap,
       capstoneSteps: canCapstone ? CAPSTONE_STEPS : [],
       latestCapstone: canCapstone ? analytics.latestCapstone : null,
     });

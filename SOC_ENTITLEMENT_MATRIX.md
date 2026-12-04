@@ -25,6 +25,12 @@ Every protected endpoint in `socacademy.cyberbodha.com` enforces live server-sid
 | `wiz`, `aws-security`, `rapid7`, `github-security`, `sast-dast` | DENY | DENY | **ALLOW** | **ALLOW** | DENY | **ALLOW** | DENY |
 | `cross-scenarios`, `integration-center` | DENY | **ALLOW** | **ALLOW** | **ALLOW** | DENY | **ALLOW** | DENY |
 | `GET /api/tools/hub` | **Filtered (4 tools)** | **Filtered (6 tools)** | **Filtered (5 tools)** | **All 11 tools** | **Filtered (1 tool: Sumo)** | **All 11 tools** | **DENY (403)** |
+| Any unmatched `/api/tools/*` or unknown tool/module/concept/lab/subsection | **DENY (403 fail-closed)** | **DENY (403 fail-closed)** | **DENY (403 fail-closed)** | **DENY (403 fail-closed)** | **DENY (403 fail-closed)** | **DENY (403 fail-closed)** | **DENY (403 fail-closed)** |
+
+> **Subsection & Fail-Closed Guarantees:**
+> - `requiredCoursesForSubsection()` computes the **strict intersection** across all constituent modules (never a union), preventing partial-module entitlement from unlocking an entire subsection.
+> - `/api/academy/overview`, `/api/academy/subsection/:slug`, `/api/academy/modules/:moduleId`, and `/api/academy/labs` filter `conceptProgressMap`, `labSubmissionsMap`, and `latestCapstone` strictly to authorized modules.
+> - `resolveRequiredCoursesForToolRequest()` uses anchored route patterns and **fails closed (`[]` → HTTP `403`, `unmapped_resource_denied`)** on any unmatched path or unknown tool ID.
 
 ## 3. SOC Operational Command Center & GRC Isolation
 
