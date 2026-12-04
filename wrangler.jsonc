@@ -1,28 +1,10 @@
 {
-  "name": "socacademy-cyberbodha",
-  "main": "server/src/worker.ts",
+  "name": "cyberbodha-soc-academy",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": [
     "nodejs_compat"
   ],
-  "alias": {
-    "iconv-lite": "./server/src/shims/iconv-lite.ts"
-  },
-  "observability": {
-    "enabled": true,
-    "traces": {
-      "enabled": true
-    }
-  },
-  "assets": {
-    "directory": "./client/dist",
-    "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": [
-      "/api/*"
-    ]
-  },
-  "workers_dev": true,
+  "pages_build_output_dir": "./pages-dist",
   "d1_databases": [
     {
       "binding": "DB",

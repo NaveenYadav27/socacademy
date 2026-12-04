@@ -5,6 +5,7 @@ node_modules/
 # Build outputs & caches
 dist/
 */dist/
+pages-dist/
 .wrangler/
 client/.compiled-tailwind.css
 *.tsbuildinfo

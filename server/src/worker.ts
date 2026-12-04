@@ -12,8 +12,10 @@ interface WorkerEnv {
   JWT_SECRET?: string;
 }
 
-// Resolve request-scoped D1 binding through cloudflare:workers env proxy
-configureD1Database(() => (env as unknown as WorkerEnv).DB);
+let activeWorkerEnv: WorkerEnv | null = null;
+
+// Resolve request-scoped D1 binding through cloudflare:workers env proxy (with fetch env fallback)
+configureD1Database(() => (env as unknown as WorkerEnv)?.DB || (activeWorkerEnv as WorkerEnv).DB);
 
 const app = createApp();
 app.listen(8787);
@@ -24,6 +26,7 @@ const expressHandler = httpServerHandler({ port: 8787 }) as {
 
 export default {
   async fetch(request: Request, workerEnv: WorkerEnv, ctx: unknown): Promise<Response> {
+    activeWorkerEnv = workerEnv;
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
       if (workerEnv.JWT_SECRET) {
@@ -31,6 +34,10 @@ export default {
       }
       return expressHandler.fetch(request, workerEnv, ctx);
     }
-    return workerEnv.ASSETS.fetch(request);
+    const assetResponse = await workerEnv.ASSETS.fetch(request);
+    if (assetResponse.status === 404 && !url.pathname.split('/').pop()?.includes('.')) {
+      return workerEnv.ASSETS.fetch(new Request(new URL('/index.html', request.url), request));
+    }
+    return assetResponse;
   },
 };
