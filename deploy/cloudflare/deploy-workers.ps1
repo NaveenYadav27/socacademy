@@ -76,9 +76,14 @@ try {
     Write-Host "[5/6] Skipping D1 schema & seed (-SkipSeed set)." -ForegroundColor DarkGray
   }
 
-  Write-Host "[6/6] Deploying Cloudflare Worker + Static Assets to https://socacademy.cyberbodha.com ..." -ForegroundColor Cyan
-  & npx.cmd --yes wrangler@latest deploy
+  Write-Host "[6/6] Deploying Cloudflare Worker + Static Assets (workers.dev)..." -ForegroundColor Cyan
+  $deployOut = (& npx.cmd --yes wrangler@latest deploy 2>&1) | Tee-Object -Variable deployLines
   if ($LASTEXITCODE -ne 0) { throw "Cloudflare Workers deploy failed." }
+  $deployText = ($deployLines | Out-String)
+  $liveUrl = $null
+  if ($deployText -match "(https://[a-zA-Z0-9._-]+\.workers\.dev)") {
+    $liveUrl = $Matches[1]
+  }
 
   $existingSecrets = (& npx.cmd --yes wrangler@latest secret list 2>$null) | Out-String
   if ($RotateSecret -or $existingSecrets -notmatch "JWT_SECRET") {
@@ -93,13 +98,15 @@ try {
     Write-Host "Keeping existing production JWT_SECRET (pass -RotateSecret to rotate)." -ForegroundColor DarkGray
   }
 
-  Write-Host "Verifying live endpoint https://socacademy.cyberbodha.com/api/health ..." -ForegroundColor Cyan
-  Start-Sleep -Seconds 3
-  try {
-    $health = Invoke-RestMethod -Uri "https://socacademy.cyberbodha.com/api/health" -TimeoutSec 15
-    Write-Host ("Health check OK: status={0}, product={1}, dbDriver={2}" -f $health.status, $health.product, $health.dbDriver) -ForegroundColor Green
-  } catch {
-    Write-Host "Note: Custom domain TLS may take 30-60 seconds to finish propagating. Re-check https://socacademy.cyberbodha.com/api/health shortly." -ForegroundColor Yellow
+  if ($liveUrl) {
+    Write-Host "Verifying live endpoint $liveUrl/api/health ..." -ForegroundColor Cyan
+    Start-Sleep -Seconds 3
+    try {
+      $health = Invoke-RestMethod -Uri "$liveUrl/api/health" -TimeoutSec 15
+      Write-Host ("Health check OK: status={0}, product={1}, dbDriver={2}" -f $health.status, $health.product, $health.dbDriver) -ForegroundColor Green
+    } catch {
+      Write-Host "Note: Worker endpoint may take a few seconds to warm up. Re-check $liveUrl/api/health shortly." -ForegroundColor Yellow
+    }
   }
 } finally {
   Pop-Location
@@ -107,7 +114,11 @@ try {
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor Green
-Write-Host " LIVE 24x7 AT: https://socacademy.cyberbodha.com" -ForegroundColor Green
+if ($liveUrl) {
+  Write-Host " LIVE 24x7 AT: $liveUrl" -ForegroundColor Green
+} else {
+  Write-Host " LIVE 24x7 ON CLOUDFLARE WORKERS (see workers.dev URL above)" -ForegroundColor Green
+}
 Write-Host " Zero scripts need to run on your local machine." -ForegroundColor Green
 Write-Host " Demo login: lead@socleados.io / SocLead@2026!" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Green

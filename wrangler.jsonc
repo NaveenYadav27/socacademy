@@ -22,12 +22,7 @@
       "/api/*"
     ]
   },
-  "routes": [
-    {
-      "pattern": "socacademy.cyberbodha.com",
-      "custom_domain": true
-    }
-  ],
+  "workers_dev": true,
   "d1_databases": [
     {
       "binding": "DB",
