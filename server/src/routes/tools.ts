@@ -2,6 +2,11 @@ import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/adapter.js';
 import { authenticate } from '../middleware/auth.js';
+import {
+  ALL_SOC_TRACK_COURSES,
+  requireCourseEntitlement,
+  requiredCoursesForTool,
+} from '../middleware/entitlements.js';
 import { recordAuditLog } from '../middleware/audit.js';
 import { getAllIntegrationStatuses, verifyIntegrationAdapter } from '../services/integrations/adapters.js';
 import { TOOL_CATALOG, getToolCatalogItem } from '../tools/toolCatalog.js';
@@ -26,6 +31,27 @@ import { completeCrossToolStep, getCrossToolScenariosState } from '../tools/cros
 
 export const toolsRouter = Router();
 toolsRouter.use(authenticate);
+
+function resolveRequiredCoursesForToolRequest(req: import('express').Request): string[] {
+  const path = req.path || '';
+  if (path.startsWith('/sumo')) return requiredCoursesForTool('sumo-logic');
+  if (path.startsWith('/wiz')) return requiredCoursesForTool('wiz');
+  if (path.startsWith('/aws')) return requiredCoursesForTool('aws-security');
+  if (path.startsWith('/netskope')) return requiredCoursesForTool('netskope');
+  if (path.startsWith('/rapid7')) return requiredCoursesForTool('rapid7');
+  if (path.startsWith('/appsec')) return requiredCoursesForTool('sast-dast');
+  if (path.startsWith('/jira')) return requiredCoursesForTool('jira');
+  if (path.startsWith('/python')) return requiredCoursesForTool('python');
+  if (path.startsWith('/linux')) return requiredCoursesForTool('linux');
+  if (path.startsWith('/networking')) return requiredCoursesForTool('networking');
+  const catalogMatch = path.match(/^\/catalog\/([^/]+)/);
+  if (catalogMatch?.[1]) return requiredCoursesForTool(catalogMatch[1]);
+  const labOrAssessMatch = path.match(/^\/([^/]+)\/(labs|assessment)/);
+  if (labOrAssessMatch?.[1]) return requiredCoursesForTool(labOrAssessMatch[1]);
+  return ALL_SOC_TRACK_COURSES;
+}
+
+toolsRouter.use(requireCourseEntitlement(resolveRequiredCoursesForToolRequest, 'SOC_TOOLING_LAB'));
 
 // Ensure seed data exists lazily if needed
 toolsRouter.use(async (_req, _res, next) => {

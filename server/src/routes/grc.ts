@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../db/adapter.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
+import { requireCourseEntitlement, SOC_COURSES } from '../middleware/entitlements.js';
 import { recordAuditLog } from '../middleware/audit.js';
 import { buildEnterprisePdf } from '../services/pdfBuilder.js';
 import { ensureGrcSeedData } from '../grc/grcSeed.js';
@@ -23,6 +24,7 @@ import { GRC_SIMULATORS, runGrcSimulator } from '../grc/grcSimulators.js';
 
 export const grcRouter = Router();
 grcRouter.use(authenticate);
+grcRouter.use(requireCourseEntitlement([SOC_COURSES.GRC], 'GRC_ACADEMY_AND_OS'));
 
 grcRouter.use(async (_req, _res, next) => {
   try {
@@ -1149,7 +1151,7 @@ grcRouter.get('/reports/export', requirePermission('reports:export'), async (req
 // 17. GRC Learning Academy (18 Modules, 72 Concepts, 54 Knowledge Checks, Module 00 Labs, Certification Bridge)
 grcRouter.get('/academy', async (req, res) => {
   const db = getDb();
-  const userId = req.user?.id || 'usr-lead-1';
+  const userId = req.user!.id;
   const progressRows = await db.query<any>('SELECT * FROM grc_academy_progress WHERE user_id = $1', [userId]);
   const simRuns = await db.query<any>('SELECT * FROM grc_simulator_runs WHERE user_id = $1 ORDER BY completed_at DESC', [userId]);
 
@@ -1185,7 +1187,7 @@ grcRouter.post('/academy/progress', async (req, res) => {
     return;
   }
   const db = getDb();
-  const userId = req.user?.id || 'usr-lead-1';
+  const userId = req.user!.id;
   const now = new Date().toISOString();
   const id = `grcac-${uuidv4().slice(0, 8)}`;
   await db.query(
@@ -1204,7 +1206,7 @@ grcRouter.post('/academy/progress', async (req, res) => {
 // 18. Interactive GRC Simulators (All 8 Simulators + Live SOC-to-GRC Workflows)
 grcRouter.get('/simulators', async (req, res) => {
   const db = getDb();
-  const userId = req.user?.id || 'usr-lead-1';
+  const userId = req.user!.id;
   const [runs, incidents, vulns, netskope] = await Promise.all([
     db.query<any>('SELECT * FROM grc_simulator_runs WHERE user_id = $1 ORDER BY completed_at DESC LIMIT 40', [userId]),
     db.query<any>('SELECT id, incident_code, title, severity, status, affected_asset FROM incidents ORDER BY detected_at DESC LIMIT 10'),
@@ -1224,7 +1226,7 @@ grcRouter.get('/simulators', async (req, res) => {
 
 grcRouter.post('/simulators/:id/run', async (req, res) => {
   const simId = String(req.params.id);
-  const result = await runGrcSimulator(simId, req.body || {}, req.user?.id || 'usr-lead-1');
+  const result = await runGrcSimulator(simId, req.body || {}, req.user!.id);
   await recordAuditLog({ user: req.user, action: 'GRC_SIMULATOR_COMPLETED', entityType: 'GRC_SIMULATOR', recordId: simId, newValue: { score: result.score, passed: result.passed } });
   res.json(result);
 });

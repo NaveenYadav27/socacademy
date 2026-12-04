@@ -21,11 +21,12 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {})
 
   const res = await fetch(`${API_BASE}${path}`, {
     cache: 'no-store',
+    credentials: 'same-origin',
     ...options,
     headers,
   });
 
-  if (res.status === 401 && !path.startsWith('/auth/login')) {
+  if (res.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/me')) {
     setStoredToken(null);
     window.dispatchEvent(new Event('soc-auth-expired'));
   }
@@ -47,6 +48,7 @@ export async function apiFetch<T = any>(path: string, options: RequestInit = {})
 export async function downloadReportFile(reportType: string, format: 'PDF' | 'CSV'): Promise<void> {
   const token = getStoredToken();
   const res = await fetch(`${API_BASE}/client/reports/export?type=${encodeURIComponent(reportType)}&format=${format}`, {
+    credentials: 'same-origin',
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) {
@@ -70,6 +72,7 @@ export async function downloadReportFile(reportType: string, format: 'PDF' | 'CS
 export async function downloadAcademyPrepReport(): Promise<void> {
   const token = getStoredToken();
   const res = await fetch(`${API_BASE}/academy/report/pdf`, {
+    credentials: 'same-origin',
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) {

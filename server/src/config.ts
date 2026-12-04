@@ -24,6 +24,15 @@ if (!isCloudflareWorkerRuntime()) {
 
 const envObj = (typeof process !== 'undefined' && process.env ? process.env : {}) as Record<string, string | undefined>;
 
+export interface OidcRuntimeConfig {
+  issuerUrl: string;
+  clientId: string;
+  clientSecret: string;
+  sessionSecret: string;
+  serviceKey: string;
+  legacyDemoAuthEnabled: boolean;
+}
+
 export const config = {
   nodeEnv: envObj.NODE_ENV || 'development',
   port: Number(envObj.PORT || 4000),
@@ -37,10 +46,49 @@ export const config = {
   projectRoot,
   migrationsDir: path.join(projectRoot, 'database', 'migrations'),
   clientDistDir: path.join(projectRoot, 'client', 'dist'),
+  oidc: {
+    issuerUrl: (envObj.AUTH_ISSUER_URL || '').trim().replace(/\/+$/, ''),
+    clientId: (envObj.AUTH_CLIENT_ID || 'socacademy').trim(),
+    clientSecret: (envObj.AUTH_CLIENT_SECRET || '').trim(),
+    sessionSecret: (envObj.AUTH_SESSION_SECRET || '').trim(),
+    serviceKey: (envObj.AUTH_SERVICE_KEY || '').trim(),
+    legacyDemoAuthEnabled: envObj.LEGACY_DEMO_AUTH_ENABLED !== 'false',
+  } as OidcRuntimeConfig,
 };
+
+export function isOidcConfigured(): boolean {
+  return Boolean(
+    config.oidc.issuerUrl &&
+      config.oidc.clientId &&
+      config.oidc.clientSecret &&
+      config.oidc.sessionSecret &&
+      config.oidc.serviceKey
+  );
+}
 
 export function setRuntimeJwtSecret(secret?: string): void {
   if (secret && secret.trim().length > 0) {
     config.jwtSecret = secret.trim();
+  }
+}
+
+export function setRuntimeOidcConfig(partial: Partial<OidcRuntimeConfig>): void {
+  if (partial.issuerUrl !== undefined) {
+    config.oidc.issuerUrl = partial.issuerUrl.trim().replace(/\/+$/, '');
+  }
+  if (partial.clientId !== undefined && partial.clientId.trim().length > 0) {
+    config.oidc.clientId = partial.clientId.trim();
+  }
+  if (partial.clientSecret !== undefined) {
+    config.oidc.clientSecret = partial.clientSecret.trim();
+  }
+  if (partial.sessionSecret !== undefined) {
+    config.oidc.sessionSecret = partial.sessionSecret.trim();
+  }
+  if (partial.serviceKey !== undefined) {
+    config.oidc.serviceKey = partial.serviceKey.trim();
+  }
+  if (partial.legacyDemoAuthEnabled !== undefined) {
+    config.oidc.legacyDemoAuthEnabled = partial.legacyDemoAuthEnabled;
   }
 }

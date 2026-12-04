@@ -1,12 +1,31 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { apiFetch, getStoredToken, setStoredToken } from '../api/client';
+import { apiFetch, setStoredToken } from '../api/client';
 import type { AuthUser, TopbarTelemetry } from '../types';
+
+export interface OidcConfigState {
+  oidcEnabled: boolean;
+  legacyAuthEnabled: boolean;
+  issuerUrl: string | null;
+  loginUrl: string;
+  logoutUrl: string;
+}
+
+export interface EntitlementSummary {
+  authSource: 'legacy' | 'oidc';
+  authorized: boolean;
+  reason?: string;
+  activeCourses: string[];
+  hasSocAccess: boolean;
+  hasGrcAccess: boolean;
+}
 
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   topbar: TopbarTelemetry | null;
   demoAccounts: any[];
+  oidcConfig: OidcConfigState;
+  entitlements: EntitlementSummary | null;
   login: (email: string, password: string) => Promise<void>;
   switchPersona: (userId: string) => Promise<void>;
   logout: () => void;
@@ -16,19 +35,37 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const DEFAULT_OIDC_CONFIG: OidcConfigState = {
+  oidcEnabled: false,
+  legacyAuthEnabled: true,
+  issuerUrl: null,
+  loginUrl: '/api/auth/oidc/login',
+  logoutUrl: '/api/auth/oidc/logout',
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [topbar, setTopbar] = useState<TopbarTelemetry | null>(null);
   const [demoAccounts, setDemoAccounts] = useState<any[]>([]);
+  const [oidcConfig, setOidcConfig] = useState<OidcConfigState>(DEFAULT_OIDC_CONFIG);
+  const [entitlements, setEntitlements] = useState<EntitlementSummary | null>(null);
 
   const refreshTopbar = useCallback(async () => {
-    if (!getStoredToken()) return;
     try {
       const data = await apiFetch<TopbarTelemetry>('/dashboard/topbar');
       setTopbar(data);
     } catch {
-      // ignore transient poll failure
+      // ignore transient poll failure or GRC-only user without SOC dashboard entitlement
+    }
+  }, []);
+
+  const loadEntitlements = useCallback(async () => {
+    try {
+      const ent = await apiFetch<EntitlementSummary>('/auth/oidc/entitlements');
+      setEntitlements(ent);
+    } catch {
+      setEntitlements(null);
     }
   }, []);
 
@@ -42,28 +79,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
+    apiFetch<OidcConfigState>('/auth/oidc/config')
+      .then((cfg) => setOidcConfig(cfg))
+      .catch(() => {});
+
     loadAccounts();
-    const token = getStoredToken();
-    if (!token) {
-      setLoading(false);
-      return;
-    }
+
+    // Always verify /auth/me (supports both host-only HttpOnly OIDC cookie and legacy JWT)
     apiFetch<{ user: AuthUser }>('/auth/me')
       .then((res) => {
         setUser(res.user);
-        refreshTopbar();
+        void loadEntitlements();
+        void refreshTopbar();
       })
       .catch(() => {
         setStoredToken(null);
         setUser(null);
+        setEntitlements(null);
       })
       .finally(() => setLoading(false));
-  }, [loadAccounts, refreshTopbar]);
+  }, [loadAccounts, loadEntitlements, refreshTopbar]);
 
   useEffect(() => {
     const onExpired = () => {
       setUser(null);
       setTopbar(null);
+      setEntitlements(null);
     };
     window.addEventListener('soc-auth-expired', onExpired);
     return () => window.removeEventListener('soc-auth-expired', onExpired);
@@ -71,8 +112,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     if (!user) return;
-    refreshTopbar();
-    const id = setInterval(refreshTopbar, 12000);
+    void refreshTopbar();
+    const id = setInterval(() => void refreshTopbar(), 12000);
     return () => clearInterval(id);
   }, [user, refreshTopbar]);
 
@@ -83,6 +124,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     setStoredToken(res.token);
     setUser(res.user);
+    await loadEntitlements();
     await refreshTopbar();
   };
 
@@ -93,13 +135,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     setStoredToken(res.token);
     setUser(res.user);
+    await loadEntitlements();
     await refreshTopbar();
   };
 
   const logout = () => {
+    const wasOidc = user?.authSource === 'oidc';
     setStoredToken(null);
     setUser(null);
     setTopbar(null);
+    setEntitlements(null);
+    if (wasOidc) {
+      window.location.assign('/api/auth/oidc/logout');
+    }
   };
 
   const can = (permission: string): boolean => {
@@ -109,7 +157,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, topbar, demoAccounts, login, switchPersona, logout, can, refreshTopbar }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        topbar,
+        demoAccounts,
+        oidcConfig,
+        entitlements,
+        login,
+        switchPersona,
+        logout,
+        can,
+        refreshTopbar,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

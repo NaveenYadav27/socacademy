@@ -24,6 +24,8 @@ import { integrationsRouter } from './routes/integrations.js';
 import { academyRouter } from './routes/academy.js';
 import { toolsRouter } from './routes/tools.js';
 import { grcRouter } from './routes/grc.js';
+import { authenticate, requirePermission } from './middleware/auth.js';
+import { ALL_SOC_TRACK_COURSES, requireCourseEntitlement } from './middleware/entitlements.js';
 
 function nativeJsonBodyParser(maxBytes = 2 * 1024 * 1024): express.RequestHandler {
   return (req, res, next) => {
@@ -100,22 +102,27 @@ export function createApp() {
     });
   });
 
+  const requireSocTrack = [
+    authenticate,
+    requireCourseEntitlement(ALL_SOC_TRACK_COURSES, 'SOC_OPERATIONS'),
+  ];
+
   app.use('/api/auth', authRouter);
-  app.use('/api/dashboard', dashboardRouter);
-  app.use('/api/shift', shiftRouter);
-  app.use('/api/alerts', alertsRouter);
-  app.use('/api/cloud', cloudRouter);
-  app.use('/api/vulnerabilities', vulnerabilitiesRouter);
-  app.use('/api/incidents', incidentsRouter);
-  app.use('/api/team', teamRouter);
-  app.use('/api/handovers', handoversRouter);
-  app.use('/api/sla', slaRouter);
-  app.use('/api/client', clientRouter);
-  app.use('/api/runbooks', runbooksRouter);
-  app.use('/api/audit', auditRouter);
-  app.use('/api/analytics', analyticsRouter);
-  app.use('/api/simulation', simulationRouter);
-  app.use('/api/integrations', integrationsRouter);
+  app.use('/api/dashboard', ...requireSocTrack, dashboardRouter);
+  app.use('/api/shift', ...requireSocTrack, shiftRouter);
+  app.use('/api/alerts', ...requireSocTrack, alertsRouter);
+  app.use('/api/cloud', ...requireSocTrack, cloudRouter);
+  app.use('/api/vulnerabilities', ...requireSocTrack, vulnerabilitiesRouter);
+  app.use('/api/incidents', ...requireSocTrack, incidentsRouter);
+  app.use('/api/team', ...requireSocTrack, teamRouter);
+  app.use('/api/handovers', ...requireSocTrack, handoversRouter);
+  app.use('/api/sla', ...requireSocTrack, slaRouter);
+  app.use('/api/client', ...requireSocTrack, clientRouter);
+  app.use('/api/runbooks', ...requireSocTrack, runbooksRouter);
+  app.use('/api/audit', authenticate, requirePermission('audit:read'), auditRouter);
+  app.use('/api/analytics', ...requireSocTrack, analyticsRouter);
+  app.use('/api/simulation', ...requireSocTrack, simulationRouter);
+  app.use('/api/integrations', ...requireSocTrack, integrationsRouter);
   app.use('/api/academy', academyRouter);
   app.use('/api/tools', toolsRouter);
   app.use('/api/grc', grcRouter);
