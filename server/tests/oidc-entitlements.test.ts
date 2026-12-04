@@ -461,4 +461,116 @@ describe('SOC Academy — CyberBodha OIDC PKCE & Course Entitlement Enforcement'
     assert.equal((await fetch(`${baseUrl}/api/grc/academy`, { headers: { cookie: adminCookie } })).status, 200);
     assert.equal((await fetch(`${baseUrl}/api/audit/logs`, { headers: { cookie: adminCookie } })).status, 200);
   });
+
+  it('5. Verifies complete SOC entitlement matrix across L2, L3, SIEM Engineering, SOC Lead, Instructor bypass, and cross-client tokens', async () => {
+    // A. SIEM Engineering-only student: ONLY mod-02 + sumo-logic allowed; mod-00, mod-06, linux, wiz, GRC all DENIED (403)
+    mockEntitlements.set('oidc-stu-siem', {
+      roles: ['student'],
+      activeCourses: ['siem-engineering-operations'],
+    });
+    const siemCookie = await completeOidcBrowserLogin({
+      sub: 'oidc-stu-siem',
+      email: 'siem.student@cyberbodha.com',
+      name: 'SIEM Learner',
+    });
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-02`, { headers: { cookie: siemCookie } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/tools/sumo/workspace`, { headers: { cookie: siemCookie } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-00`, { headers: { cookie: siemCookie } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-06`, { headers: { cookie: siemCookie } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/tools/linux/exec`, { method: 'POST', headers: { cookie: siemCookie, 'content-type': 'application/json' }, body: JSON.stringify({ command: 'whoami' }) })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/tools/wiz/workspace`, { headers: { cookie: siemCookie } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/grc/academy`, { headers: { cookie: siemCookie } })).status, 403);
+
+    const siemHub = (await (await fetch(`${baseUrl}/api/tools/hub`, { headers: { cookie: siemCookie } })).json()) as {
+      tools: Array<{ toolId: string }>;
+    };
+    assert.deepEqual(siemHub.tools.map((t) => t.toolId), ['sumo-logic']);
+
+    // B. SOC L2-only student: mod-02, mod-06, netskope, python, cross-scenarios ALLOWED; mod-00 (L1), mod-03 (L3), wiz (L3), mod-08 (Lead), GRC DENIED
+    mockEntitlements.set('oidc-stu-l2', {
+      roles: ['student'],
+      activeCourses: ['soc-l2-analyst'],
+    });
+    const l2Cookie = await completeOidcBrowserLogin({
+      sub: 'oidc-stu-l2',
+      email: 'l2.student@cyberbodha.com',
+      name: 'L2 Learner',
+    });
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-02`, { headers: { cookie: l2Cookie } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-06`, { headers: { cookie: l2Cookie } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/tools/netskope/workspace`, { headers: { cookie: l2Cookie } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/tools/cross-scenarios`, { headers: { cookie: l2Cookie } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-00`, { headers: { cookie: l2Cookie } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-03`, { headers: { cookie: l2Cookie } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/tools/wiz/workspace`, { headers: { cookie: l2Cookie } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-08`, { headers: { cookie: l2Cookie } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/grc/executive`, { headers: { cookie: l2Cookie } })).status, 403);
+
+    // C. SOC L3-only student: mod-03/04/05, wiz, aws-security, rapid7 ALLOWED; mod-00 (L1), mod-06 (L2), mod-13 (Lead), GRC DENIED
+    mockEntitlements.set('oidc-stu-l3', {
+      roles: ['student'],
+      activeCourses: ['soc-l3-engineer'],
+    });
+    const l3Cookie = await completeOidcBrowserLogin({
+      sub: 'oidc-stu-l3',
+      email: 'l3.student@cyberbodha.com',
+      name: 'L3 Engineer Learner',
+    });
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-03`, { headers: { cookie: l3Cookie } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-04`, { headers: { cookie: l3Cookie } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/tools/wiz/workspace`, { headers: { cookie: l3Cookie } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/tools/aws/workspace`, { headers: { cookie: l3Cookie } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-00`, { headers: { cookie: l3Cookie } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-06`, { headers: { cookie: l3Cookie } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-13`, { headers: { cookie: l3Cookie } })).status, 403);
+    assert.equal((await fetch(`${baseUrl}/api/grc/academy`, { headers: { cookie: l3Cookie } })).status, 403);
+
+    // D. Instructor OIDC bypass: allowed all SOC & GRC teaching resources, DENIED admin-only persona switch (403)
+    mockEntitlements.set('oidc-instructor-1', {
+      roles: ['instructor'],
+      activeCourses: [],
+    });
+    const instCookie = await completeOidcBrowserLogin({
+      sub: 'oidc-instructor-1',
+      email: 'instructor@cyberbodha.com',
+      name: 'SOC Instructor',
+    });
+    assert.equal((await fetch(`${baseUrl}/api/academy/modules/mod-13`, { headers: { cookie: instCookie } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/grc/academy`, { headers: { cookie: instCookie } })).status, 200);
+    assert.equal((await fetch(`${baseUrl}/api/tools/wiz/workspace`, { headers: { cookie: instCookie } })).status, 200);
+    const instSwitch = await fetch(`${baseUrl}/api/auth/switch-persona`, {
+      method: 'POST',
+      headers: { cookie: instCookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ userId: 'usr-admin-1' }),
+    });
+    assert.equal(instSwitch.status, 403);
+
+    // E. Cross-client token substitution: cyberbodha-website access token and ID token rejected with 401
+    const now = Math.floor(Date.now() / 1000);
+    const webToken = await primarySigner.sign({
+      iss: 'https://auth.cyberbodha.com',
+      sub: 'oidc-admin-1',
+      aud: 'cyberbodha-website',
+      iat: now,
+      exp: now + 600,
+      roles: ['admin'],
+      token_use: 'access',
+    });
+    assert.equal(
+      (await fetch(`${baseUrl}/api/academy/overview`, { headers: { Authorization: `Bearer ${webToken}` } })).status,
+      401
+    );
+    const idTokenAsBearer = await primarySigner.sign({
+      iss: 'https://auth.cyberbodha.com',
+      sub: 'oidc-admin-1',
+      aud: 'socacademy',
+      iat: now,
+      exp: now + 600,
+      roles: ['admin'],
+    });
+    assert.equal(
+      (await fetch(`${baseUrl}/api/academy/overview`, { headers: { Authorization: `Bearer ${idTokenAsBearer}` } })).status,
+      401
+    );
+  });
 });

@@ -4,6 +4,7 @@ import { getDb } from '../db/adapter.js';
 import { authenticate } from '../middleware/auth.js';
 import {
   ALL_SOC_TRACK_COURSES,
+  isToolAuthorizedForCourses,
   requireCourseEntitlement,
   requiredCoursesForTool,
 } from '../middleware/entitlements.js';
@@ -44,6 +45,8 @@ function resolveRequiredCoursesForToolRequest(req: import('express').Request): s
   if (path.startsWith('/python')) return requiredCoursesForTool('python');
   if (path.startsWith('/linux')) return requiredCoursesForTool('linux');
   if (path.startsWith('/networking')) return requiredCoursesForTool('networking');
+  if (path.startsWith('/cross-scenarios')) return requiredCoursesForTool('cross-scenarios');
+  if (path.startsWith('/integration-center')) return requiredCoursesForTool('integration-center');
   const catalogMatch = path.match(/^\/catalog\/([^/]+)/);
   if (catalogMatch?.[1]) return requiredCoursesForTool(catalogMatch[1]);
   const labOrAssessMatch = path.match(/^\/([^/]+)\/(labs|assessment)/);
@@ -59,16 +62,29 @@ toolsRouter.use(async (_req, _res, next) => {
   next();
 });
 
-// 1. Tooling Hub Overview (All 11 Tool Workspaces covering all 14 Mandatory Tools + 5 Cross-Tool Scenarios)
+// 1. Tooling Hub Overview (filtered to student's authorized tools & scenarios)
 toolsRouter.get('/hub', async (req, res) => {
   const db = getDb();
-  const [labRows, assessRows, scenarios] = await Promise.all([
+  const [labRows, assessRows, allScenarios] = await Promise.all([
     db.query<any>('SELECT * FROM tool_lab_progress WHERE user_id = $1', [req.user!.id]),
     db.query<any>('SELECT * FROM tool_assessments WHERE user_id = $1', [req.user!.id]),
     getCrossToolScenariosState(req.user!.id),
   ]);
 
-  const tools = TOOL_CATALOG.map((t) => {
+  const isStaff =
+    req.user?.authSource !== 'oidc' ||
+    Boolean(req.entitlementCheck?.bypass_role) ||
+    Boolean(req.user?.oidcRoles?.some((r) => r === 'admin' || r === 'instructor'));
+  const activeCourses = req.entitlementCheck?.active_courses || [];
+
+  const authorizedCatalog = TOOL_CATALOG.filter((t) =>
+    isToolAuthorizedForCourses(t.toolId, activeCourses, isStaff)
+  );
+  const scenarios = isToolAuthorizedForCourses('cross-scenarios', activeCourses, isStaff)
+    ? allScenarios
+    : [];
+
+  const tools = authorizedCatalog.map((t) => {
     const doneLabs = labRows.rows.filter((r) => r.tool_id === t.toolId && r.status === 'PASSED').length;
     const assess = assessRows.rows.find((a) => a.tool_id === t.toolId);
     return {

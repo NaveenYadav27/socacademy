@@ -28,21 +28,50 @@ export const ALL_SOC_TRACK_COURSES: string[] = [
 ];
 
 /**
- * Determine which central course entitlements unlock a given SOC Academy level (1..6).
- * Higher-tier or comprehensive tracks unlock prerequisite levels cleanly while preserving
- * strict isolation between tiers (e.g. L1-only cannot access L3 or SOC Lead modules).
+ * Exact module-to-course entitlement matrix (Levels 1..6, Modules 00..13).
+ * Ensures strict isolation:
+ * - L1-only unlocks Level 1 (mod-00, mod-01) ONLY
+ * - SIEM-only unlocks mod-02 (SIEM & Sumo Logic) ONLY
+ * - L2-only unlocks Level 2 (mod-02, mod-06, mod-07, mod-12) ONLY
+ * - L3-only unlocks Level 3 (mod-03, mod-04, mod-05) ONLY
+ * - SOC Analyst Professional unlocks Levels 1..3 (mod-00..mod-07, mod-12)
+ * - SOC Lead unlocks all 6 Levels (mod-00..mod-13 + Capstone)
+ * - GRC-only unlocks /api/grc/* ONLY (zero SOC modules/tools/ops)
  */
+const MODULE_ENTITLEMENT_MATRIX: Record<string, string[]> = {
+  // Level 1 — SOC Fundamentals
+  'mod-00': [SOC_COURSES.SOC_L1, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD],
+  'mod-01': [SOC_COURSES.SOC_L1, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD],
+  // Level 2 — Technical SOC Operations (mod-02 is SIEM-specific)
+  'mod-02': [
+    SOC_COURSES.SIEM_ENGINEERING,
+    SOC_COURSES.SOC_L2,
+    SOC_COURSES.SOC_ANALYST,
+    SOC_COURSES.SOC_LEAD,
+  ],
+  'mod-06': [SOC_COURSES.SOC_L2, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD],
+  'mod-07': [SOC_COURSES.SOC_L2, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD],
+  'mod-12': [SOC_COURSES.SOC_L2, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD],
+  // Level 3 — Incident & Cloud Security Leadership
+  'mod-03': [SOC_COURSES.SOC_L3, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD],
+  'mod-04': [SOC_COURSES.SOC_L3, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD],
+  'mod-05': [SOC_COURSES.SOC_L3, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD],
+  // Level 4 — Team & Service Delivery Management
+  'mod-08': [SOC_COURSES.SOC_LEAD],
+  'mod-09': [SOC_COURSES.SOC_LEAD],
+  'mod-11': [SOC_COURSES.SOC_LEAD],
+  // Level 5 — Client Governance & Executive Communication
+  'mod-10': [SOC_COURSES.SOC_LEAD],
+  // Level 6 — Enterprise SOC Lead Simulation / Capstone
+  'mod-13': [SOC_COURSES.SOC_LEAD],
+};
+
 export function requiredCoursesForAcademyLevel(levelNumber: number): string[] {
   switch (levelNumber) {
     case 1:
       return [SOC_COURSES.SOC_L1, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD];
     case 2:
-      return [
-        SOC_COURSES.SOC_L2,
-        SOC_COURSES.SIEM_ENGINEERING,
-        SOC_COURSES.SOC_ANALYST,
-        SOC_COURSES.SOC_LEAD,
-      ];
+      return [SOC_COURSES.SOC_L2, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD];
     case 3:
       return [SOC_COURSES.SOC_L3, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD];
     case 4:
@@ -53,38 +82,40 @@ export function requiredCoursesForAcademyLevel(levelNumber: number): string[] {
   }
 }
 
+export function requiredCoursesForModuleId(moduleId: string): string[] {
+  if (MODULE_ENTITLEMENT_MATRIX[moduleId]) {
+    return MODULE_ENTITLEMENT_MATRIX[moduleId]!;
+  }
+  const mod = getModuleById(moduleId);
+  if (!mod) return [SOC_COURSES.SOC_LEAD];
+  return requiredCoursesForAcademyLevel(mod.levelNumber);
+}
+
 export function requiredCoursesForSubsection(slug: string): string[] {
   const mods = ALL_ACADEMY_MODULES.filter((m) => m.subsectionSlug === slug);
   if (mods.length === 0) {
-    if (slug === 'labs' || slug === 'capstone') return ALL_SOC_TRACK_COURSES;
     return ALL_SOC_TRACK_COURSES;
   }
   const union = new Set<string>();
   for (const mod of mods) {
-    for (const c of requiredCoursesForAcademyLevel(mod.levelNumber)) {
+    for (const c of requiredCoursesForModuleId(mod.id)) {
       union.add(c);
     }
   }
   return Array.from(union);
 }
 
-export function requiredCoursesForModuleId(moduleId: string): string[] {
-  const mod = getModuleById(moduleId);
-  if (!mod) return ALL_SOC_TRACK_COURSES;
-  return requiredCoursesForAcademyLevel(mod.levelNumber);
-}
-
 export function requiredCoursesForConceptId(conceptId: string): string[] {
   const concept = getConceptById(conceptId);
-  if (!concept) return ALL_SOC_TRACK_COURSES;
+  if (!concept) return [SOC_COURSES.SOC_LEAD];
   const parent = ALL_ACADEMY_MODULES.find((m) => m.concepts.some((c) => c.id === concept.id));
-  if (!parent) return ALL_SOC_TRACK_COURSES;
-  return requiredCoursesForAcademyLevel(parent.levelNumber);
+  if (!parent) return [SOC_COURSES.SOC_LEAD];
+  return requiredCoursesForModuleId(parent.id);
 }
 
 export function requiredCoursesForLabId(labId: string): string[] {
   const lab = PRACTICAL_LABS.find((l) => l.id === labId);
-  if (!lab) return ALL_SOC_TRACK_COURSES;
+  if (!lab) return [SOC_COURSES.SOC_LEAD];
   return requiredCoursesForModuleId(lab.moduleId);
 }
 
@@ -102,21 +133,32 @@ export function requiredCoursesForTool(toolId: string): string[] {
     case 'networking':
     case 'jira':
       return [SOC_COURSES.SOC_L1, SOC_COURSES.SOC_L2, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD];
+    case 'netskope':
+    case 'python':
+      return [SOC_COURSES.SOC_L2, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD];
     case 'wiz':
     case 'aws-security':
     case 'rapid7':
-    case 'netskope':
     case 'github-security':
     case 'sast-dast':
-    case 'python':
-    default:
+      return [SOC_COURSES.SOC_L3, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD];
+    case 'cross-scenarios':
+    case 'integration-center':
       return [SOC_COURSES.SOC_L2, SOC_COURSES.SOC_L3, SOC_COURSES.SOC_ANALYST, SOC_COURSES.SOC_LEAD];
+    default:
+      return [SOC_COURSES.SOC_LEAD];
   }
 }
 
 export function isModuleAuthorizedForCourses(moduleId: string, activeCourses: string[], isStaff: boolean): boolean {
   if (isStaff) return true;
   const required = requiredCoursesForModuleId(moduleId);
+  return required.some((c) => activeCourses.includes(c));
+}
+
+export function isToolAuthorizedForCourses(toolId: string, activeCourses: string[], isStaff: boolean): boolean {
+  if (isStaff) return true;
+  const required = requiredCoursesForTool(toolId);
   return required.some((c) => activeCourses.includes(c));
 }
 

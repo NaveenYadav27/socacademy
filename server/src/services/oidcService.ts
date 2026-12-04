@@ -284,6 +284,7 @@ export async function verifyOidcJwt(
   if (typeof payload['exp'] !== 'number' || payload['exp'] <= nowSec) return null;
   if (typeof payload['sub'] !== 'string' || !payload['sub']) return null;
   if (expectedTokenUse === 'access' && payload['token_use'] !== 'access') return null;
+  if (expectedTokenUse === 'id' && payload['token_use'] === 'access') return null;
 
   return {
     sub: payload['sub'],
