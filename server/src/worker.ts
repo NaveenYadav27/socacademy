@@ -2,7 +2,7 @@ import { httpServerHandler } from 'cloudflare:node';
 import { env } from 'cloudflare:workers';
 import { createApp } from './app.js';
 import { configureD1Database, type D1DatabaseLike } from './db/adapter.js';
-import { setRuntimeJwtSecret } from './config.js';
+import { setRuntimeJwtSecret, setRuntimeOidcConfig } from './config.js';
 
 (globalThis as Record<string, unknown>).__CF_WORKER__ = true;
 
@@ -10,6 +10,12 @@ interface WorkerEnv {
   DB: D1DatabaseLike;
   ASSETS: { fetch(request: Request): Promise<Response> };
   JWT_SECRET?: string;
+  AUTH_ISSUER_URL?: string;
+  AUTH_CLIENT_ID?: string;
+  AUTH_CLIENT_SECRET?: string;
+  AUTH_SESSION_SECRET?: string;
+  AUTH_SERVICE_KEY?: string;
+  LEGACY_DEMO_AUTH_ENABLED?: string;
 }
 
 let activeWorkerEnv: WorkerEnv | null = null;
@@ -32,6 +38,15 @@ export default {
       if (workerEnv.JWT_SECRET) {
         setRuntimeJwtSecret(workerEnv.JWT_SECRET);
       }
+      setRuntimeOidcConfig({
+        issuerUrl: workerEnv.AUTH_ISSUER_URL ?? '',
+        clientId: workerEnv.AUTH_CLIENT_ID || 'socacademy',
+        clientSecret: workerEnv.AUTH_CLIENT_SECRET ?? '',
+        sessionSecret: workerEnv.AUTH_SESSION_SECRET ?? '',
+        serviceKey: workerEnv.AUTH_SERVICE_KEY ?? '',
+        // Fail closed on Cloudflare Workers: legacy demo login is disabled unless explicitly opted in
+        legacyDemoAuthEnabled: workerEnv.LEGACY_DEMO_AUTH_ENABLED === 'true',
+      });
       return expressHandler.fetch(request, workerEnv, ctx);
     }
     const assetResponse = await workerEnv.ASSETS.fetch(request);

@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ShieldAlert, Lock, ArrowRight, UserCheck } from 'lucide-react';
+import { ShieldAlert, Lock, ArrowRight, UserCheck, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { EcosystemNavBar } from '../components/EcosystemNavBar';
 
 export const LoginPage: React.FC = () => {
-  const { login, demoAccounts } = useAuth();
+  const { login, demoAccounts, oidcConfig } = useAuth();
   const [email, setEmail] = useState('lead@socleados.io');
   const [password, setPassword] = useState('SocLead@2026!');
   const [error, setError] = useState('');
@@ -42,7 +43,9 @@ export const LoginPage: React.FC = () => {
     .filter(Boolean);
 
   return (
-    <div className="min-h-screen bg-[#060a12] soc-grid-bg flex items-center justify-center p-6">
+    <div className="min-h-screen bg-[#060a12] soc-grid-bg flex flex-col">
+      <EcosystemNavBar />
+      <div className="flex-1 flex items-center justify-center p-6">
       <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <div className="lg:col-span-5 soc-panel-accent rounded-xl p-7 flex flex-col justify-between">
           <div>
@@ -53,58 +56,82 @@ export const LoginPage: React.FC = () => {
               <div>
                 <h1 className="text-xl font-bold tracking-wide text-white">SOC LEAD OS</h1>
                 <p className="text-[11px] font-mono uppercase tracking-widest text-cyan-400">
-                  Enterprise Security Operations Command
+                  CyberBodha SOC &amp; GRC Academy
                 </p>
               </div>
             </div>
 
-            <h2 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
-              <Lock className="w-4 h-4 text-cyan-400" />
-              Operator Authentication
-            </h2>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1">Enterprise Email</label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  className="w-full px-3 py-2 rounded-md bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1">Password</label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="w-full px-3 py-2 rounded-md bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-
-              {error && (
-                <div className="p-2.5 rounded bg-red-500/15 border border-red-500/40 text-xs text-red-300">
-                  {error}
+            {oidcConfig.oidcEnabled && (
+              <div className="mb-6 p-4 rounded-lg bg-cyan-500/10 border border-cyan-400/35 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-cyan-200">
+                  <ShieldCheck className="w-4 h-4 text-cyan-400" />
+                  <span>CyberBodha Central Student Identity (OIDC · PKCE)</span>
                 </div>
-              )}
+                <p className="text-[11px] text-slate-300 leading-relaxed">
+                  Sign in once with your CyberBodha account to access your authorized SOC Analyst,
+                  SOC L1–L3, SOC Lead, or GRC Academy courses.
+                </p>
+                <a
+                  href="/api/auth/oidc/login?returnTo=%2Facademy"
+                  className="w-full py-2.5 px-4 rounded-md bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <span>Sign in with CyberBodha ID</span>
+                  <ArrowRight className="w-4 h-4" />
+                </a>
+              </div>
+            )}
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full py-2.5 px-4 rounded-md bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
-              >
-                <span>{submitting ? 'Authenticating...' : 'Enter Command Center'}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </form>
+            {oidcConfig.legacyAuthEnabled && (
+              <>
+                <h2 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-cyan-400" />
+                  Operator Authentication
+                </h2>
+
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1">Enterprise Email</label>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                      className="w-full px-3 py-2 rounded-md bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-400 mb-1">Password</label>
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      className="w-full px-3 py-2 rounded-md bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
+
+                  {error && (
+                    <div className="p-2.5 rounded bg-red-500/15 border border-red-500/40 text-xs text-red-300">
+                      {error}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full py-2.5 px-4 rounded-md bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <span>{submitting ? 'Authenticating...' : 'Enter Command Center'}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </form>
+              </>
+            )}
           </div>
 
           <div className="mt-6 pt-4 border-t border-slate-800 text-[11px] text-slate-400 space-y-1">
             <div className="font-mono text-indigo-300">SIMULATION-FIRST OPERATIONAL PLATFORM</div>
-            <p>All 7 RBAC roles enforced via JWT + immutable audit log. Default seeded password: <code className="text-cyan-300">SocLead@2026!</code></p>
+            <p>Course entitlements verified server-side via <code>auth.cyberbodha.com</code> + immutable audit log.</p>
           </div>
         </div>
 
@@ -158,6 +185,7 @@ export const LoginPage: React.FC = () => {
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

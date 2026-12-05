@@ -9,6 +9,8 @@ export interface AuthUser {
   region: string;
   shiftName: string;
   permissions: string[];
+  authSource?: 'legacy' | 'oidc';
+  oidcRoles?: string[];
 }
 
 export interface GrcFrameworkMetric {

@@ -46,6 +46,7 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { EcosystemNavBar } from './EcosystemNavBar';
 
 const NAV_GROUPS = [
   {
@@ -240,6 +241,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
+        <EcosystemNavBar />
         {/* Enterprise Top Command Bar */}
         <header className="h-14 shrink-0 bg-[#0a111f]/95 backdrop-blur border-b border-slate-800/80 px-5 flex items-center justify-between gap-4 sticky top-0 z-30">
           <div className="flex items-center gap-4 text-xs min-w-0">
@@ -319,32 +321,44 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
               {personaOpen && (
                 <div className="absolute right-0 mt-2 w-72 rounded-lg bg-[#0d1526] border border-slate-700 shadow-2xl p-2 z-50">
-                  <div className="px-2 py-1.5 border-b border-slate-800 mb-1">
-                    <div className="text-[11px] font-semibold text-slate-300">Switch RBAC Role Persona</div>
-                    <div className="text-[10px] text-slate-500">Test live permission enforcement & audit trail</div>
-                  </div>
-                  <div className="max-h-64 overflow-y-auto space-y-0.5">
-                    {demoAccounts.map((acc) => (
-                      <button
-                        key={acc.id}
-                        onClick={async () => {
-                          setPersonaOpen(false);
-                          await switchPersona(acc.id);
-                        }}
-                        className={`w-full text-left px-2.5 py-1.5 rounded text-xs flex items-center justify-between hover:bg-slate-800 ${
-                          acc.id === user?.id ? 'bg-cyan-500/15 text-cyan-300' : 'text-slate-300'
-                        }`}
-                      >
-                        <div className="truncate pr-2">
-                          <div className="font-medium truncate">{acc.full_name}</div>
-                          <div className="text-[10px] text-slate-500 truncate">{acc.title}</div>
-                        </div>
-                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 shrink-0">
-                          {acc.role_code}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+                  {user?.authSource !== 'oidc' || user?.roleCode === 'ADMINISTRATOR' ? (
+                    <>
+                      <div className="px-2 py-1.5 border-b border-slate-800 mb-1">
+                        <div className="text-[11px] font-semibold text-slate-300">Switch RBAC Role Persona</div>
+                        <div className="text-[10px] text-slate-500">Test live permission enforcement &amp; audit trail</div>
+                      </div>
+                      <div className="max-h-64 overflow-y-auto space-y-0.5">
+                        {demoAccounts.map((acc) => (
+                          <button
+                            key={acc.id}
+                            onClick={async () => {
+                              setPersonaOpen(false);
+                              await switchPersona(acc.id);
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 rounded text-xs flex items-center justify-between hover:bg-slate-800 ${
+                              acc.id === user?.id ? 'bg-cyan-500/15 text-cyan-300' : 'text-slate-300'
+                            }`}
+                          >
+                            <div className="truncate pr-2">
+                              <div className="font-medium truncate">{acc.full_name}</div>
+                              <div className="text-[10px] text-slate-500 truncate">{acc.title}</div>
+                            </div>
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 shrink-0">
+                              {acc.role_code}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="px-2 py-1.5 mb-1">
+                      <div className="text-xs font-semibold text-white">{user?.fullName}</div>
+                      <div className="text-[11px] text-slate-400 truncate">{user?.email}</div>
+                      <div className="mt-1 text-[10px] font-mono text-cyan-400">
+                        Verified via CyberBodha OIDC
+                      </div>
+                    </div>
+                  )}
                   <div className="pt-1.5 mt-1.5 border-t border-slate-800">
                     <button
                       onClick={logout}
