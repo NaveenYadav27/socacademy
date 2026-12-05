@@ -44,7 +44,8 @@ export default {
         clientSecret: workerEnv.AUTH_CLIENT_SECRET ?? '',
         sessionSecret: workerEnv.AUTH_SESSION_SECRET ?? '',
         serviceKey: workerEnv.AUTH_SERVICE_KEY ?? '',
-        legacyDemoAuthEnabled: workerEnv.LEGACY_DEMO_AUTH_ENABLED !== 'false',
+        // Fail closed on Cloudflare Workers: legacy demo login is disabled unless explicitly opted in
+        legacyDemoAuthEnabled: workerEnv.LEGACY_DEMO_AUTH_ENABLED === 'true',
       });
       return expressHandler.fetch(request, workerEnv, ctx);
     }

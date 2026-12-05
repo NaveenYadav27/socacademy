@@ -834,4 +834,45 @@ describe('SOC Academy — CyberBodha OIDC PKCE & Course Entitlement Enforcement'
       }
     }
   });
+
+  it('8. Blocks legacy demo/HS256 auth bypass and fails closed when OIDC identity configuration is missing', async () => {
+    setRuntimeOidcConfig({ legacyDemoAuthEnabled: false });
+    try {
+      // Legacy password login is rejected (403) when legacyDemoAuthEnabled=false
+      const legacyLogin = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'naveen@socleados.io', password: 'Password123!' }),
+      });
+      assert.equal(legacyLogin.status, 403);
+
+      // Temporarily clear OIDC config (simulating missing Cloudflare secrets while legacy auth stays disabled)
+      setRuntimeOidcConfig({
+        issuerUrl: '',
+        clientSecret: '',
+        sessionSecret: '',
+        serviceKey: '',
+        legacyDemoAuthEnabled: false,
+      });
+
+      const loginInit = await fetch(`${baseUrl}/api/auth/oidc/login`, { redirect: 'manual' });
+      assert.equal(loginInit.status, 503);
+
+      const unauthApi = await fetch(`${baseUrl}/api/academy/overview`);
+      assert.equal(unauthApi.status, 401);
+
+      const unauthTools = await fetch(`${baseUrl}/api/tools/hub`);
+      assert.equal(unauthTools.status, 401);
+    } finally {
+      // Restore OIDC config cleanly
+      setRuntimeOidcConfig({
+        issuerUrl: 'https://auth.cyberbodha.com',
+        clientId: 'socacademy',
+        clientSecret: 'soc-client-secret-test',
+        sessionSecret: 'soc-session-encryption-secret-32-bytes-minimum',
+        serviceKey: 'soc-service-key-test',
+        legacyDemoAuthEnabled: true,
+      });
+    }
+  });
 });

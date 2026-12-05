@@ -52,7 +52,17 @@ export const config = {
     clientSecret: (envObj.AUTH_CLIENT_SECRET || '').trim(),
     sessionSecret: (envObj.AUTH_SESSION_SECRET || '').trim(),
     serviceKey: (envObj.AUTH_SERVICE_KEY || '').trim(),
-    legacyDemoAuthEnabled: envObj.LEGACY_DEMO_AUTH_ENABLED !== 'false',
+    // Fail closed in Cloudflare Workers, production, or when OIDC is configured;
+    // only allow local unconfigured dev/test fallback unless explicitly set.
+    legacyDemoAuthEnabled:
+      envObj.LEGACY_DEMO_AUTH_ENABLED === 'true'
+        ? true
+        : envObj.LEGACY_DEMO_AUTH_ENABLED === 'false' ||
+            isCloudflareWorkerRuntime() ||
+            (envObj.NODE_ENV || 'development') === 'production' ||
+            Boolean((envObj.AUTH_ISSUER_URL || '').trim())
+          ? false
+          : true,
   } as OidcRuntimeConfig,
 };
 
